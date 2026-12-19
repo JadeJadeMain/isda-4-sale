@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Isda ni Mima Jhai — Fresh Catch &amp; Daily Returns Demo</title>
+  <meta name="description" content="Isda ni Mima Jhai responsive SPA prototype for browsing fresh Philippine seafood packs with simulated 25% daily earnings, mock wallet, and GCash withdrawal." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="is-logged-out">
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <section class="login-screen" id="loginScreen" aria-labelledby="loginHeading">
+    <div class="login-topbar">
+      <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle dark mode" title="Switch Dark / Light Mode">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark login-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <path d="M5 18.5C9.5 11.5 16.5 9.5 23.5 13L31 9.5V27.5L23.5 24C16.5 27.5 9.5 25.5 5 18.5Z" fill="currentColor" opacity="0.22"/>
+            <path d="M4.5 18.5C9 11 16.5 9 23.8 12.8L31.2 9.2V27.8L23.8 24.2C16.5 28 9 26 4.5 18.5Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+            <circle cx="12.5" cy="16.8" r="1.8" fill="currentColor"/>
+            <path d="M18 14.5C19.8 16.8 19.8 20.2 18 22.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <h1 id="loginHeading">Isda ni Mima Jhai</h1>
+        <p class="login-sub" id="authSubtitle">Sign in to access your fresh catch shop &amp; simulated earnings dashboard.</p>
+      </div>
+
+      <!-- Auth Mode Switcher -->
+      <div class="auth-switcher" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-switch-btn is-active" id="showLoginTabBtn" role="tab" aria-selected="true" aria-controls="loginForm">Sign In</button>
+        <button type="button" class="auth-switch-btn" id="showRegisterTabBtn" role="tab" aria-selected="false" aria-controls="registerForm">Register</button>
+      </div>
+
+      <!-- Pending Referral Banner (shown when ?ref=CODE is captured) -->
+      <div class="pending-ref-banner" id="pendingRefBanner" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+        <span>Referral code <strong id="pendingRefCodeLabel"></strong> applied! Register to link your inviter.</span>
+      </div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="loginUsername">Username</label>
+          <input
+            type="text"
+            id="loginUsername"
+            name="username"
+            class="form-control"
+            placeholder="Enter username"
+            autocomplete="username"
+            required
+          />
+          <span class="field-error" id="errorLoginUsername" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="loginPassword"
+              name="password"
+              class="form-control"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              id="togglePasswordBtn"
+              aria-label="Show password"
+              title="Show password"
+            >
+              <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+            </button>
+          </div>
+          <span class="field-error" id="errorLoginPassword" role="alert"></span>
+        </div>
+
+        <label class="remember-row">
+          <input type="checkbox" id="loginRemember" checked />
+          <span>Remember me on this browser</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">
+          Sign In
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" novalidate hidden>
+        <div class="form-group">
+          <label for="regFullName">Full Name <span class="req">*</span></label>
+          <input
+            type="text"
+            id="regFullName"
+            name="fullName"
+            class="form-control"
+            placeholder="e.g., Juan Dela Cruz"
+            autocomplete="name"
+            required
+          />
+          <span class="field-error" id="errorRegFullName" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="regUsername">Username <span class="req">*</span></label>
+          <input
+            type="text"
+            id="regUsername"
+            name="username"
+            class="form-control"
+            placeholder="e.g., juandc"
+            autocomplete="username"
+            required
+          />
+          <span class="field-error" id="errorRegUsername" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="regPassword">Password <span class="req">*</span></label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="regPassword"
+              name="password"
+              class="form-control"
+              placeholder="At least 6 characters"
+              autocomplete="new-password"
+              required
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              id="toggleRegPasswordBtn"
+              aria-label="Show password"
+              title="Show password"
+            >
+              <svg class="icon-eye" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="icon-eye-off" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+            </button>
+          </div>
+          <span class="field-error" id="errorRegPassword" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="regReferralCode">Referral Code <span class="optional-tag">(Optional)</span></label>
+          <input
+            type="text"
+            id="regReferralCode"
+            name="referralCode"
+            class="form-control referral-code-input"
+            placeholder="e.g., IMJ-ABC123"
+            autocomplete="off"
+          />
+          <span class="field-hint">Auto-filled when opened via a friend's invite link.</span>
+          <span class="field-error" id="errorRegReferralCode" role="alert"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="registerSubmitBtn">
+          Create Account
+        </button>
+      </form>
+
+      <div class="demo-creds-box">
+        <div class="demo-creds-head">
+          <span class="chip chip-teal">Demo Credentials</span>
+          <button type="button" class="btn-link" id="fillDemoCredsBtn">Fill Demo Credentials</button>
+        </div>
+        <div class="demo-creds-grid">
+          <div class="demo-cred-item">
+            <span class="demo-cred-lbl">Username</span>
+            <code class="demo-cred-val">mimajhai</code>
+          </div>
+          <div class="demo-cred-item">
+            <span class="demo-cred-lbl">Password</span>
+            <code class="demo-cred-val">isda2026</code>
+          </div>
+        </div>
+      </div>
+
+      <p class="login-disclaimer">Prototype demo only &mdash; uses browser storage with no real backend or authentication server.</p>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN APP SHELL ==================== -->
+  <div id="appShell" class="app-shell" hidden>
+  <!-- Sticky Top Header -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <button type="button" class="brand" id="brandHomeBtn" aria-label="Go to Shop home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <path d="M5 18.5C9.5 11.5 16.5 9.5 23.5 13L31 9.5V27.5L23.5 24C16.5 27.5 9.5 25.5 5 18.5Z" fill="currentColor" opacity="0.22"/>
+            <path d="M4.5 18.5C9 11 16.5 9 23.8 12.8L31.2 9.2V27.8L23.8 24.2C16.5 28 9 26 4.5 18.5Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+            <circle cx="12.5" cy="16.8" r="1.8" fill="currentColor"/>
+            <path d="M18 14.5C19.8 16.8 19.8 20.2 18 22.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Isda ni Mima Jhai</span>
+          <span class="brand-tag">Prototype Demo &bull; Fresh Seafood</span>
+        </span>
+      </button>
+
+      <!-- Desktop SPA Tabs -->
+      <nav class="main-nav" aria-label="Primary Navigation">
+        <button type="button" class="nav-tab is-active" data-tab="shop" aria-current="page">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-6 9 6v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span>Shop</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="cart">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span>Cart</span>
+          <span class="nav-badge" id="navCartBadge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="products">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          <span>My Products</span>
+          <span class="nav-badge badge-subtle" id="navProductsBadge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="wallet">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+          <span>Wallet</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="refer">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          <span>Refer &amp; Earn</span>
+        </button>
+      </nav>
+
+      <!-- Header Right Actions -->
+      <div class="header-actions">
+        <button type="button" class="wallet-pill" id="headerWalletPill" title="Go to Wallet">
+          <span class="wallet-pill-label">Wallet</span>
+          <span class="wallet-pill-value tabular" id="headerWalletBalance">₱0.00</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="themeToggleBtn" data-theme-toggle aria-label="Toggle dark mode" title="Switch Dark / Light Mode">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+
+        <button type="button" class="logout-btn" id="logoutBtn" aria-label="Sign out" title="Sign out (Mima Jhai)">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span class="logout-label" id="logoutLabel">Logout</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main SPA Views -->
+  <main class="container main-content" id="mainContent">
+    <!-- ==================== SHOP VIEW ==================== -->
+    <section class="tab-panel is-active" id="view-shop" data-view="shop" aria-labelledby="shopHeading">
+      <div class="hero-card">
+        <div class="hero-copy">
+          <div class="hero-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            Interactive Prototype &bull; Simulated Local Data
+          </div>
+          <h1 id="shopHeading">Fresh Daily Catch, <span class="text-gradient">25% Daily Rate</span></h1>
+          <p class="hero-sub">
+            Browse Mima Jhai's 5 signature seafood selections. Add packs to your cart, check out with a mock receipt, and simulate daily earnings right inside your browser using <code>localStorage</code>.
+          </p>
+          <div class="hero-metrics">
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular">5 Picks</span>
+              <span class="hero-metric-lbl">Fresh Seafood Catalog</span>
+            </div>
+            <div class="hero-metric-divider" aria-hidden="true"></div>
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular">25% / day</span>
+              <span class="hero-metric-lbl">Flat Simulated Rate</span>
+            </div>
+            <div class="hero-metric-divider" aria-hidden="true"></div>
+            <div class="hero-metric">
+              <span class="hero-metric-val tabular" id="heroActiveDaily">₱0.00/day</span>
+              <span class="hero-metric-lbl">Your Active Earnings</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero-cta-panel">
+          <div class="hero-mini-card">
+            <span class="hero-mini-label">Quick Demo Status</span>
+            <div class="hero-mini-row">
+              <span>Active Investment</span>
+              <strong class="tabular" id="heroInvestment">₱0.00</strong>
+            </div>
+            <div class="hero-mini-row">
+              <span>Days Simulated</span>
+              <strong class="tabular" id="heroDays">0 days</strong>
+            </div>
+            <div class="hero-mini-row">
+              <span>Cart Total</span>
+              <strong class="tabular" id="heroCartTotal">₱0.00</strong>
+            </div>
+            <div class="hero-mini-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="heroGoCartBtn">Open Cart</button>
+              <button type="button" class="btn btn-outline btn-sm" id="heroGoDashboardBtn">Dashboard</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-bar">
+        <div>
+          <h2 class="section-title">Seafood Catalog</h2>
+          <p class="section-subtitle">Select quantity, add to cart, or jump straight to checkout with Buy Now.</p>
+        </div>
+        <div class="catalog-pill-note">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          All earnings &amp; transactions are simulated locally
+        </div>
+      </div>
+
+      <div class="product-grid" id="productGrid">
+        <!-- Populated by app.js -->
+      </div>
+    </section>
+
+    <!-- ==================== CART & CHECKOUT VIEW ==================== -->
+    <section class="tab-panel" id="view-cart" data-view="cart" aria-labelledby="cartHeading" hidden>
+      <div class="section-bar">
+        <div>
+          <h1 class="section-title page-heading" id="cartHeading">Cart &amp; Checkout</h1>
+          <p class="section-subtitle">Review your selected seafood packs and complete your order to activate earnings immediately.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="cartContinueBtn">
+          &larr; Continue Shopping
+        </button>
+      </div>
+
+      <div id="cartEmptyState" class="empty-state" hidden>
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        </div>
+        <h3>Your cart is empty</h3>
+        <p>Add fresh Bangus, Tilapia, Galunggong, Tuna Belly / Panga, or Suahe from the shop to start earning 25% daily in this simulation.</p>
+        <button type="button" class="btn btn-primary" id="emptyShopBtn">Browse Seafood Shop</button>
+      </div>
+
+      <div class="checkout-layout" id="cartContentLayout">
+        <!-- Left Column: Cart Items -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Selected Items (<span id="cartItemCount">0</span>)</h2>
+            <button type="button" class="btn-link danger-link" id="clearCartBtn">Clear Cart</button>
+          </div>
+          <div class="cart-list" id="cartList">
+            <!-- Populated by app.js -->
+          </div>
+          <div class="cart-totals-box">
+            <div class="totals-row">
+              <span>Total Purchase Price</span>
+              <strong class="tabular totals-price" id="cartTotalPrice">₱0.00</strong>
+            </div>
+            <div class="totals-row totals-earning">
+              <span>Combined Daily Earnings (25%/day)</span>
+              <strong class="tabular" id="cartCombinedDaily">₱0.00/day</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Checkout Form -->
+        <div class="card checkout-card">
+          <div class="card-header">
+            <h2 class="card-title">Checkout Details</h2>
+            <span class="chip chip-teal">Instant Activation</span>
+          </div>
+
+          <form id="checkoutForm" novalidate>
+            <div class="form-group">
+              <label for="checkoutName">Full Name <span class="req">*</span></label>
+              <input
+                type="text"
+                id="checkoutName"
+                name="fullName"
+                class="form-control"
+                placeholder="e.g., Juan Dela Cruz"
+                autocomplete="name"
+                required
+              />
+              <span class="field-error" id="errorCheckoutName" role="alert"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="checkoutContact">Contact Number <span class="req">*</span></label>
+              <input
+                type="tel"
+                id="checkoutContact"
+                name="contactNumber"
+                class="form-control"
+                placeholder="e.g., 0917 123 4567"
+                autocomplete="tel"
+                required
+              />
+              <span class="field-hint">Philippine mobile format (09XXXXXXXXX or +639XXXXXXXXX)</span>
+              <span class="field-error" id="errorCheckoutContact" role="alert"></span>
+            </div>
+
+            <fieldset class="form-group">
+              <legend class="form-label">Payment Method <span class="req">*</span></legend>
+              <div class="payment-options">
+                <label class="payment-option">
+                  <input type="radio" name="paymentMethod" value="GCash" checked />
+                  <span class="payment-card">
+                    <span class="payment-title">GCash</span>
+                    <span class="payment-desc">Mock instant e-wallet</span>
+                  </span>
+                </label>
+                <label class="payment-option">
+                  <input type="radio" name="paymentMethod" value="Cash on Delivery" />
+                  <span class="payment-card">
+                    <span class="payment-title">Cash on Delivery</span>
+                    <span class="payment-desc">Pay upon catch arrival</span>
+                  </span>
+                </label>
+                <label class="payment-option">
+                  <input type="radio" name="paymentMethod" value="Wallet Balance" />
+                  <span class="payment-card">
+                    <span class="payment-title">Wallet Balance</span>
+                    <span class="payment-desc tabular">Available: <span id="checkoutWalletAvail">₱0.00</span></span>
+                  </span>
+                </label>
+              </div>
+              <span class="field-error" id="errorCheckoutPayment" role="alert"></span>
+            </fieldset>
+
+            <div class="checkout-summary-strip">
+              <div>
+                <span class="mini-lbl">Amount Due</span>
+                <div class="summary-due tabular" id="checkoutAmountDue">₱0.00</div>
+              </div>
+              <div class="text-right">
+                <span class="mini-lbl">Starts Earning</span>
+                <div class="summary-earn tabular" id="checkoutEstDaily">+₱0.00/day</div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block btn-lg" id="placeOrderBtn">
+              Place Order &amp; Activate
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== MY PRODUCTS & EARNINGS DASHBOARD ==================== -->
+    <section class="tab-panel" id="view-products" data-view="products" aria-labelledby="productsHeading" hidden>
+      <div class="section-bar dashboard-bar">
+        <div>
+          <h1 class="section-title page-heading" id="productsHeading">My Products &amp; Earnings</h1>
+          <p class="section-subtitle">Track every active seafood pack and simulate daily 25% payouts directly into your wallet.</p>
+        </div>
+        <button type="button" class="btn btn-accent btn-lg" id="simulateDayBtn">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          Simulate Next Day (+24h)
+        </button>
+      </div>
+
+      <!-- 4 KPI Summary Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-primary">
+          <div class="kpi-top">
+            <span class="kpi-label">Wallet Balance</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="dashWalletBalance">₱0.00</div>
+          <div class="kpi-foot">Available for withdrawal or checkout</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Active Investment</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="dashActiveInvestment">₱0.00</div>
+          <div class="kpi-foot"><span id="dashActiveUnits">0</span> active unit(s)</div>
+        </div>
+
+        <div class="kpi-card kpi-green">
+          <div class="kpi-top">
+            <span class="kpi-label">Combined Daily Earnings</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="dashDailyEarnings">₱0.00/day</div>
+          <div class="kpi-foot">Flat 25% daily simulated rate</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Days Simulated</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="dashDaysSimulated">0</div>
+          <div class="kpi-foot">Accumulated: <span class="tabular" id="dashTotalAccumulated">₱0.00</span></div>
+        </div>
+      </div>
+
+      <!-- Active Products Container -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Active Purchased Products</h2>
+            <p class="card-subtitle">Each simulated day credits every active item's daily return and logs it individually.</p>
+          </div>
+          <span class="chip chip-green" id="activeCountChip">0 Active</span>
+        </div>
+
+        <div id="activeProductsEmpty" class="empty-state compact-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          </div>
+          <h3>No active products yet</h3>
+          <p>Purchase seafood packs from the Shop to see them here and begin simulating daily earnings.</p>
+          <button type="button" class="btn btn-primary" id="activeGoShopBtn">Go to Shop</button>
+        </div>
+
+        <div class="active-list" id="activeProductsList">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WALLET & TRANSACTIONS VIEW ==================== -->
+    <section class="tab-panel" id="view-wallet" data-view="wallet" aria-labelledby="walletHeading" hidden>
+      <div class="section-bar dashboard-bar">
+        <div>
+          <h1 class="section-title page-heading" id="walletHeading">Wallet &amp; Transactions</h1>
+          <p class="section-subtitle">Inspect your simulated ledger, request mock GCash withdrawals, or reset demo data.</p>
+        </div>
+        <button type="button" class="btn btn-danger-outline" id="resetDemoBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          Reset Demo Data
+        </button>
+      </div>
+
+      <div class="wallet-top-grid">
+        <!-- Balance Showcase Card -->
+        <div class="wallet-hero-card">
+          <div class="wallet-hero-top">
+            <span class="wallet-hero-label">Available Wallet Balance</span>
+            <span class="chip chip-glass">PHP Mock Wallet</span>
+          </div>
+          <div class="wallet-hero-amount tabular" id="walletHeroBalance">₱0.00</div>
+          <div class="wallet-stats-row">
+            <div class="wallet-stat">
+              <span class="wallet-stat-lbl">Total Earnings</span>
+              <strong class="tabular" id="walletTotalEarned">₱0.00</strong>
+            </div>
+            <div class="wallet-stat">
+              <span class="wallet-stat-lbl">Total Withdrawn</span>
+              <strong class="tabular" id="walletTotalWithdrawn">₱0.00</strong>
+            </div>
+            <div class="wallet-stat">
+              <span class="wallet-stat-lbl">Total Purchases</span>
+              <strong class="tabular" id="walletTotalPurchases">₱0.00</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Withdraw to GCash Form -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Withdraw to GCash</h2>
+              <p class="card-subtitle">Mock payout request &mdash; deducts immediately from Wallet Balance.</p>
+            </div>
+            <span class="chip chip-teal">Demo Payout</span>
+          </div>
+
+          <form id="withdrawForm" novalidate>
+            <div class="form-group">
+              <label for="withdrawAmount">Amount (PHP) <span class="req">*</span></label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">₱</span>
+                <input
+                  type="number"
+                  id="withdrawAmount"
+                  name="amount"
+                  class="form-control tabular"
+                  placeholder="0.00"
+                  min="1"
+                  step="0.01"
+                  required
+                />
+              </div>
+              <div class="quick-amounts">
+                <button type="button" class="quick-chip" data-quick-amount="100">₱100</button>
+                <button type="button" class="quick-chip" data-quick-amount="500">₱500</button>
+                <button type="button" class="quick-chip" data-quick-amount="1000">₱1,000</button>
+                <button type="button" class="quick-chip" data-quick-amount="max">Max</button>
+              </div>
+              <span class="field-error" id="errorWithdrawAmount" role="alert"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="withdrawGcash">GCash Mobile Number <span class="req">*</span></label>
+              <input
+                type="tel"
+                id="withdrawGcash"
+                name="gcashNumber"
+                class="form-control"
+                placeholder="e.g., 0917 123 4567"
+                required
+              />
+              <span class="field-error" id="errorWithdrawGcash" role="alert"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="withdrawSubmitBtn">
+              Request GCash Withdrawal
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Transaction History Card -->
+      <div class="card tx-card">
+        <div class="card-header tx-header">
+          <div>
+            <h2 class="card-title">Transaction History</h2>
+            <p class="card-subtitle">Chronological log of Purchases, Daily Earnings, and Withdrawals.</p>
+          </div>
+          <div class="tx-controls">
+            <div class="filter-pills" role="group" aria-label="Filter transactions">
+              <button type="button" class="filter-pill is-active" data-tx-filter="all">All</button>
+              <button type="button" class="filter-pill" data-tx-filter="purchase">Purchases</button>
+              <button type="button" class="filter-pill" data-tx-filter="earning">Daily Earnings</button>
+              <button type="button" class="filter-pill" data-tx-filter="referral">Referral Commission</button>
+              <button type="button" class="filter-pill" data-tx-filter="withdrawal">Withdrawals</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-xs" id="txSortToggleBtn" title="Toggle chronological order">
+              Order: <span id="txSortLabel">Newest</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="txEmptyState" class="empty-state compact-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          </div>
+          <h3>No transactions recorded</h3>
+          <p>Purchases, simulated daily earnings, and GCash withdrawals will appear here automatically.</p>
+        </div>
+
+        <div class="tx-table-wrap" id="txTableWrap">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Reference</th>
+                <th>Details</th>
+                <th>Date &amp; Time</th>
+                <th class="text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody">
+              <!-- Populated by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== REFER & EARN VIEW ==================== -->
+    <section class="tab-panel" id="view-refer" data-view="refer" aria-labelledby="referHeading" hidden>
+      <div class="section-bar dashboard-bar">
+        <div>
+          <h1 class="section-title page-heading" id="referHeading">Refer &amp; Earn</h1>
+          <p class="section-subtitle">Share your unique invite link and earn commission every time an invited friend completes a purchase.</p>
+        </div>
+        <span class="chip chip-green" id="referRateBadge">10% Commission</span>
+      </div>
+
+      <!-- Invite Link Box -->
+      <div class="card refer-link-card">
+        <div class="refer-link-header">
+          <div>
+            <h2 class="card-title">Your Unique Invite Link</h2>
+            <p class="card-subtitle">Referral Code: <code id="referCodeDisplay">IMJ-000000</code></p>
+          </div>
+          <span class="chip chip-teal">Dynamic URL</span>
+        </div>
+        <div class="invite-link-row">
+          <input
+            type="text"
+            id="inviteLinkInput"
+            class="form-control invite-link-input"
+            readonly
+            aria-label="Your unique referral invite link"
+          />
+          <button type="button" class="btn btn-primary" id="copyInviteLinkBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copy Link
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 Referral Stats Cards -->
+      <div class="kpi-grid refer-kpi-grid">
+        <div class="kpi-card kpi-primary">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Invited Users</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="referTotalInvited">0</div>
+          <div class="kpi-foot">Accounts registered via your link</div>
+        </div>
+
+        <div class="kpi-card kpi-green">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Referral Commissions</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="referTotalEarned">₱0.00</div>
+          <div class="kpi-foot">Credited straight to Wallet Balance</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Current Commission Rate</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="referRateDisplay">10%</div>
+          <div class="kpi-foot">Of every invited user's order total</div>
+        </div>
+      </div>
+
+      <!-- Invited Users Table -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Invited Users</h2>
+            <p class="card-subtitle">Track friends who signed up with your referral code and commissions earned.</p>
+          </div>
+          <span class="chip chip-teal" id="referCountChip">0 Invited</span>
+        </div>
+
+        <div id="referEmptyState" class="empty-state compact-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </div>
+          <h3>No invited users yet</h3>
+          <p>Share your invite link above. When a friend registers and checks out, they'll appear here and you'll earn commission automatically.</p>
+        </div>
+
+        <div class="tx-table-wrap" id="referTableWrap">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>Invited User</th>
+                <th>Date Joined</th>
+                <th class="text-right">Total Purchases</th>
+                <th class="text-right">Commission Earned</th>
+              </tr>
+            </thead>
+            <tbody id="referTableBody">
+              <!-- Populated by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span><strong>Isda ni Mima Jhai</strong> &mdash; Frontend SPA Prototype (HTML5, CSS3, Vanilla JS)</span>
+      <span class="footer-note">Demo only: uses <code>localStorage</code> with simulated balances and payouts. No real funds are processed.</span>
+    </div>
+  </footer>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Mobile Navigation">
+    <button type="button" class="mobile-tab is-active" data-tab="shop" aria-current="page">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-6 9 6v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <span>Shop</span>
+    </button>
+    <button type="button" class="mobile-tab" data-tab="cart">
+      <span class="mobile-icon-wrap">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+        <span class="mobile-badge" id="mobileCartBadge" hidden>0</span>
+      </span>
+      <span>Cart</span>
+    </button>
+    <button type="button" class="mobile-tab" data-tab="products">
+      <span class="mobile-icon-wrap">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+        <span class="mobile-badge badge-subtle" id="mobileProductsBadge" hidden>0</span>
+      </span>
+      <span>Dashboard</span>
+    </button>
+    <button type="button" class="mobile-tab" data-tab="wallet">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+      <span>Wallet</span>
+    </button>
+    <button type="button" class="mobile-tab" data-tab="refer">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+      <span>Refer</span>
+    </button>
+  </nav>
+  </div><!-- /#appShell -->
+
+  <!-- Order Summary Receipt Modal -->
+  <div class="modal-backdrop" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle" hidden>
+    <div class="modal-dialog modal-receipt">
+      <div class="receipt-head">
+        <div class="receipt-check" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <h2 id="receiptModalTitle">Order Confirmed!</h2>
+        <p class="receipt-sub">Your products are now active and ready to earn daily returns.</p>
+      </div>
+
+      <div class="receipt-body" id="receiptBody">
+        <!-- Populated by app.js -->
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="receiptContinueBtn">Continue Shopping</button>
+        <button type="button" class="btn btn-primary" id="receiptDashboardBtn">View My Products</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Reset Confirmation Modal (Replaces native confirm()) -->
+  <div class="modal-backdrop" id="resetModal" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle" hidden>
+    <div class="modal-dialog modal-compact">
+      <div class="reset-icon-wrap" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+      <h2 id="resetModalTitle">Reset Demo Data?</h2>
+      <p class="modal-text">
+        This will clear your cart, active products, simulated days, wallet balance, orders, and transaction history from <code>localStorage</code> and start fresh.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="cancelResetBtn">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmResetBtn">Yes, Reset Everything</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Stack -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

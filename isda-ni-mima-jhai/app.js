@@ -1,0 +1,2049 @@
+/* ==========================================================================
+   Isda ni Mima Jhai — Vanilla JS SPA State, Persistence & UI Logic
+   No backend, no database — full state persisted in localStorage
+   ========================================================================== */
+
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'imj_spa_state_v1';
+  const THEME_KEY = 'imj_theme_v1';
+  const AUTH_SESSION_KEY = 'imj_auth_session_v1';
+  const USERS_KEY = 'imj_users_v1';
+  const PENDING_REF_KEY = 'imj_pending_ref_v1';
+  const DAILY_RATE = 0.25; // Flat 25% daily earnings rate
+  const REFERRAL_COMMISSION_RATE = 0.10; // 10% referral commission rate
+
+  // Default Demo Login Credentials (client-side prototype only)
+  const DEFAULT_CREDENTIALS = {
+    username: 'mimajhai',
+    password: 'isda2026',
+    displayName: 'Mima Jhai',
+    referralCode: 'IMJ-F8T7HW'
+  };
+
+  // Exact Product Catalog per specification
+  const PRODUCTS = [
+    {
+      id: 'bangus',
+      name: 'Fresh Bangus (Milkfish)',
+      price: 300,
+      dailyRate: DAILY_RATE,
+      dailyEarning: 75,
+      description: 'Cleaned, descaled, and gutted',
+      image: 'assets/bangus.jpg'
+    },
+    {
+      id: 'tilapia',
+      name: 'Fresh Tilapia',
+      price: 500,
+      dailyRate: DAILY_RATE,
+      dailyEarning: 125,
+      description: 'Live-caught, medium to large size',
+      image: 'assets/tilapia.jpg'
+    },
+    {
+      id: 'galunggong',
+      name: 'Galunggong (Round Scad)',
+      price: 800,
+      dailyRate: DAILY_RATE,
+      dailyEarning: 200,
+      description: 'Fresh catch, ideal for frying',
+      image: 'assets/galunggong.jpg'
+    },
+    {
+      id: 'tuna',
+      name: 'Tuna Belly / Panga',
+      price: 1500,
+      dailyRate: DAILY_RATE,
+      dailyEarning: 375,
+      description: 'Fresh cut, ready for grilling or sinigang',
+      image: 'assets/tuna.jpg'
+    },
+    {
+      id: 'suahe',
+      name: 'Suahe (Fresh Shrimp)',
+      price: 3000,
+      dailyRate: DAILY_RATE,
+      dailyEarning: 750,
+      description: 'Sweet, firm, medium-sized',
+      image: 'assets/suahe.jpg'
+    }
+  ];
+
+  // Fallback SVG data URI in case an image asset fails to load
+  const FALLBACK_IMG =
+    'data:image/svg+xml;charset=UTF-8,' +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0b6e72"/><stop offset="100%" stop-color="#14919b"/></linearGradient></defs>
+        <rect width="400" height="300" fill="url(#g)"/>
+        <path d="M95 150C138 92 206 76 268 106L325 78V222L268 194C206 224 138 208 95 150Z" fill="#ffffff" fill-opacity="0.22" stroke="#ffffff" stroke-width="6" stroke-linejoin="round"/>
+        <circle cx="158" cy="136" r="9" fill="#ffffff"/>
+      </svg>`
+    );
+
+  // Formatters
+  const numFormatter = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+
+  function roundMoney(val) {
+    return Math.round((Number(val) + Number.EPSILON) * 100) / 100;
+  }
+
+  function formatPHP(amount) {
+    const n = roundMoney(amount || 0);
+    const abs = numFormatter.format(Math.abs(n));
+    return n < 0 ? `-₱${abs}` : `₱${abs}`;
+  }
+
+  function formatDateTime(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString('en-PH', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  function formatShortDate(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleDateString('en-PH', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      });
+    } catch {
+      return iso;
+    }
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function normalizePhMobile(raw) {
+    return String(raw || '').replace(/[\s\-()]/g, '');
+  }
+
+  function isValidPhMobile(raw) {
+    const cleaned = normalizePhMobile(raw);
+    return /^(09\d{9}|\+?639\d{9})$/.test(cleaned);
+  }
+
+  function formatDisplayMobile(raw) {
+    const cleaned = normalizePhMobile(raw);
+    if (/^\+639\d{9}$/.test(cleaned)) return cleaned;
+    if (/^639\d{9}$/.test(cleaned)) return `+${cleaned}`;
+    if (/^09\d{9}$/.test(cleaned)) {
+      return `${cleaned.slice(0, 4)} ${cleaned.slice(4, 7)} ${cleaned.slice(7)}`;
+    }
+    return raw;
+  }
+
+  function getProductById(id) {
+    return PRODUCTS.find((p) => p.id === id) || null;
+  }
+
+  // Default Clean State
+  function createDefaultState() {
+    return {
+      cart: [], // [{ productId, qty }]
+      walletBalance: 0,
+      totalDaysSimulated: 0,
+      nextOrderNumber: 1001,
+      nextWithdrawNumber: 2001,
+      activeProducts: [], // [{ lotId, orderId, productId, name, image, unitPrice, dailyEarning, qty, purchasedAt, daysCredited, accumulatedEarnings }]
+      orders: [], // [{ orderId, customerName, contactNumber, paymentMethod, items, totalPrice, combinedDaily, createdAt }]
+      transactions: [] // [{ id, type: 'purchase'|'earning'|'withdrawal', refId, title, subtitle, amount, balanceImpact: 'credit'|'debit'|'external', timestamp }]
+    };
+  }
+
+  // ==================== REFERRAL & MULTI-USER STORAGE ====================
+  function generateReferralCode(existingUsers = []) {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    let attempts = 0;
+    do {
+      let suffix = '';
+      for (let i = 0; i < 6; i += 1) {
+        suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      code = `IMJ-${suffix}`;
+      attempts += 1;
+    } while (
+      attempts < 50 &&
+      existingUsers.some((u) => u.referralCode === code)
+    );
+    return code;
+  }
+
+  function buildInviteLink(referralCode) {
+    const base = window.location.origin + window.location.pathname;
+    return `${base}?ref=${encodeURIComponent(referralCode)}`;
+  }
+
+  function normalizeRefCode(raw) {
+    return String(raw || '').trim().toUpperCase();
+  }
+
+  function getPendingRefCode() {
+    try {
+      return normalizeRefCode(
+        sessionStorage.getItem(PENDING_REF_KEY) || localStorage.getItem(PENDING_REF_KEY) || ''
+      );
+    } catch {
+      return '';
+    }
+  }
+
+  function setPendingRefCode(code) {
+    const normalized = normalizeRefCode(code);
+    if (!normalized) return;
+    try {
+      sessionStorage.setItem(PENDING_REF_KEY, normalized);
+      localStorage.setItem(PENDING_REF_KEY, normalized);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function clearPendingRefCode() {
+    try {
+      sessionStorage.removeItem(PENDING_REF_KEY);
+      localStorage.removeItem(PENDING_REF_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function capturePendingRefFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const refParam = params.get('ref');
+      if (refParam && refParam.trim()) {
+        setPendingRefCode(refParam);
+      }
+    } catch {
+      // ignore URL errors
+    }
+  }
+
+  function createUserRecord({ username, password, displayName, referredBy = null, existingUsers = [], initialState = null }) {
+    return {
+      username: username.trim().toLowerCase(),
+      displayName: displayName.trim(),
+      password,
+      referralCode: generateReferralCode(existingUsers),
+      referredBy: referredBy ? normalizeRefCode(referredBy) : null,
+      invitedUsers: [], // [{ username, displayName, joinedAt, totalPurchases, totalCommissionEarned }]
+      totalReferralEarnings: 0,
+      createdAt: new Date().toISOString(),
+      state: initialState ? normalizeState(initialState) : createDefaultState()
+    };
+  }
+
+  function normalizeState(raw) {
+    return {
+      ...createDefaultState(),
+      ...(raw || {}),
+      cart: Array.isArray(raw?.cart) ? raw.cart : [],
+      activeProducts: Array.isArray(raw?.activeProducts) ? raw.activeProducts : [],
+      orders: Array.isArray(raw?.orders) ? raw.orders : [],
+      transactions: Array.isArray(raw?.transactions) ? raw.transactions : []
+    };
+  }
+
+  function loadUsers() {
+    let users = [];
+    try {
+      const raw = localStorage.getItem(USERS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) users = parsed;
+      }
+    } catch {
+      users = [];
+    }
+
+    // Ensure default demo account exists (migrating any legacy single-user state)
+    let defaultUser = users.find(
+      (u) => u.username.toLowerCase() === DEFAULT_CREDENTIALS.username.toLowerCase()
+    );
+
+    if (!defaultUser) {
+      let legacyState = null;
+      try {
+        const legacyRaw = localStorage.getItem(STORAGE_KEY);
+        if (legacyRaw) legacyState = JSON.parse(legacyRaw);
+      } catch {
+        legacyState = null;
+      }
+
+      defaultUser = createUserRecord({
+        username: DEFAULT_CREDENTIALS.username,
+        password: DEFAULT_CREDENTIALS.password,
+        displayName: DEFAULT_CREDENTIALS.displayName,
+        existingUsers: users,
+        initialState: legacyState
+      });
+      defaultUser.referralCode = DEFAULT_CREDENTIALS.referralCode;
+      users.unshift(defaultUser);
+      saveUsers(users);
+    } else if (defaultUser.referralCode !== DEFAULT_CREDENTIALS.referralCode) {
+      defaultUser.referralCode = DEFAULT_CREDENTIALS.referralCode;
+      saveUsers(users);
+    }
+
+    // Ensure every user has referral fields
+    let changed = false;
+    users.forEach((u) => {
+      if (!u.referralCode) {
+        u.referralCode = generateReferralCode(users);
+        changed = true;
+      }
+      if (!Array.isArray(u.invitedUsers)) {
+        u.invitedUsers = [];
+        changed = true;
+      }
+      if (typeof u.totalReferralEarnings !== 'number') {
+        u.totalReferralEarnings = 0;
+        changed = true;
+      }
+      u.state = normalizeState(u.state);
+    });
+    if (changed) saveUsers(users);
+
+    return users;
+  }
+
+  function saveUsers(list) {
+    try {
+      localStorage.setItem(USERS_KEY, JSON.stringify(list));
+    } catch {
+      showToast('Storage Full', 'Could not save user data to localStorage.', 'error');
+    }
+  }
+
+  function getUserByUsername(username) {
+    if (!username) return null;
+    const key = username.trim().toLowerCase();
+    return users.find((u) => u.username.toLowerCase() === key) || null;
+  }
+
+  function getUserByReferralCode(code) {
+    const normalized = normalizeRefCode(code);
+    if (!normalized) return null;
+    return users.find((u) => normalizeRefCode(u.referralCode) === normalized) || null;
+  }
+
+  function getCurrentUser() {
+    const session = getActiveSession();
+    if (!session || !session.username) return null;
+    return getUserByUsername(session.username);
+  }
+
+  // Safe localStorage Load/Save (scoped to currently signed-in user)
+  function loadState() {
+    const user = getCurrentUser();
+    if (user) {
+      return normalizeState(user.state);
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return createDefaultState();
+      return normalizeState(JSON.parse(raw));
+    } catch {
+      return createDefaultState();
+    }
+  }
+
+  function saveState() {
+    const user = getCurrentUser();
+    if (user) {
+      user.state = normalizeState(state);
+      saveUsers(users);
+      if (user.username === DEFAULT_CREDENTIALS.username) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      showToast('Storage Full', 'Could not save changes to localStorage.', 'error');
+    }
+  }
+
+  // Runtime App State
+  let users = loadUsers();
+  let state = loadState();
+  let activeTab = 'shop';
+  let authMode = 'login';
+  let txFilter = 'all';
+  let txSortNewest = true;
+  const shopQuantities = Object.fromEntries(PRODUCTS.map((p) => [p.id, 1]));
+
+  // DOM Cache
+  const els = {
+    // Auth & Shell
+    loginScreen: document.getElementById('loginScreen'),
+    appShell: document.getElementById('appShell'),
+    authSubtitle: document.getElementById('authSubtitle'),
+    showLoginTabBtn: document.getElementById('showLoginTabBtn'),
+    showRegisterTabBtn: document.getElementById('showRegisterTabBtn'),
+    pendingRefBanner: document.getElementById('pendingRefBanner'),
+    pendingRefCodeLabel: document.getElementById('pendingRefCodeLabel'),
+    loginForm: document.getElementById('loginForm'),
+    loginUsername: document.getElementById('loginUsername'),
+    loginPassword: document.getElementById('loginPassword'),
+    loginRemember: document.getElementById('loginRemember'),
+    togglePasswordBtn: document.getElementById('togglePasswordBtn'),
+    fillDemoCredsBtn: document.getElementById('fillDemoCredsBtn'),
+    errorLoginUsername: document.getElementById('errorLoginUsername'),
+    errorLoginPassword: document.getElementById('errorLoginPassword'),
+    registerForm: document.getElementById('registerForm'),
+    regFullName: document.getElementById('regFullName'),
+    regUsername: document.getElementById('regUsername'),
+    regPassword: document.getElementById('regPassword'),
+    regReferralCode: document.getElementById('regReferralCode'),
+    toggleRegPasswordBtn: document.getElementById('toggleRegPasswordBtn'),
+    errorRegFullName: document.getElementById('errorRegFullName'),
+    errorRegUsername: document.getElementById('errorRegUsername'),
+    errorRegPassword: document.getElementById('errorRegPassword'),
+    errorRegReferralCode: document.getElementById('errorRegReferralCode'),
+    logoutBtn: document.getElementById('logoutBtn'),
+
+    // Refer & Earn
+    referRateBadge: document.getElementById('referRateBadge'),
+    referCodeDisplay: document.getElementById('referCodeDisplay'),
+    inviteLinkInput: document.getElementById('inviteLinkInput'),
+    copyInviteLinkBtn: document.getElementById('copyInviteLinkBtn'),
+    referTotalInvited: document.getElementById('referTotalInvited'),
+    referTotalEarned: document.getElementById('referTotalEarned'),
+    referRateDisplay: document.getElementById('referRateDisplay'),
+    referCountChip: document.getElementById('referCountChip'),
+    referEmptyState: document.getElementById('referEmptyState'),
+    referTableWrap: document.getElementById('referTableWrap'),
+    referTableBody: document.getElementById('referTableBody'),
+
+    themeToggleBtns: document.querySelectorAll('[data-theme-toggle]'),
+    brandHomeBtn: document.getElementById('brandHomeBtn'),
+    headerWalletPill: document.getElementById('headerWalletPill'),
+    headerWalletBalance: document.getElementById('headerWalletBalance'),
+    navCartBadge: document.getElementById('navCartBadge'),
+    navProductsBadge: document.getElementById('navProductsBadge'),
+    mobileCartBadge: document.getElementById('mobileCartBadge'),
+    mobileProductsBadge: document.getElementById('mobileProductsBadge'),
+    allNavTabs: document.querySelectorAll('[data-tab]'),
+    allTabPanels: document.querySelectorAll('[data-view]'),
+
+    // Hero
+    heroActiveDaily: document.getElementById('heroActiveDaily'),
+    heroInvestment: document.getElementById('heroInvestment'),
+    heroDays: document.getElementById('heroDays'),
+    heroCartTotal: document.getElementById('heroCartTotal'),
+    heroGoCartBtn: document.getElementById('heroGoCartBtn'),
+    heroGoDashboardBtn: document.getElementById('heroGoDashboardBtn'),
+
+    // Shop
+    productGrid: document.getElementById('productGrid'),
+
+    // Cart & Checkout
+    cartContinueBtn: document.getElementById('cartContinueBtn'),
+    emptyShopBtn: document.getElementById('emptyShopBtn'),
+    cartEmptyState: document.getElementById('cartEmptyState'),
+    cartContentLayout: document.getElementById('cartContentLayout'),
+    cartItemCount: document.getElementById('cartItemCount'),
+    clearCartBtn: document.getElementById('clearCartBtn'),
+    cartList: document.getElementById('cartList'),
+    cartTotalPrice: document.getElementById('cartTotalPrice'),
+    cartCombinedDaily: document.getElementById('cartCombinedDaily'),
+    checkoutForm: document.getElementById('checkoutForm'),
+    checkoutName: document.getElementById('checkoutName'),
+    checkoutContact: document.getElementById('checkoutContact'),
+    checkoutWalletAvail: document.getElementById('checkoutWalletAvail'),
+    checkoutAmountDue: document.getElementById('checkoutAmountDue'),
+    checkoutEstDaily: document.getElementById('checkoutEstDaily'),
+    errorCheckoutName: document.getElementById('errorCheckoutName'),
+    errorCheckoutContact: document.getElementById('errorCheckoutContact'),
+    errorCheckoutPayment: document.getElementById('errorCheckoutPayment'),
+
+    // Dashboard
+    simulateDayBtn: document.getElementById('simulateDayBtn'),
+    dashWalletBalance: document.getElementById('dashWalletBalance'),
+    dashActiveInvestment: document.getElementById('dashActiveInvestment'),
+    dashActiveUnits: document.getElementById('dashActiveUnits'),
+    dashDailyEarnings: document.getElementById('dashDailyEarnings'),
+    dashDaysSimulated: document.getElementById('dashDaysSimulated'),
+    dashTotalAccumulated: document.getElementById('dashTotalAccumulated'),
+    activeCountChip: document.getElementById('activeCountChip'),
+    activeProductsEmpty: document.getElementById('activeProductsEmpty'),
+    activeGoShopBtn: document.getElementById('activeGoShopBtn'),
+    activeProductsList: document.getElementById('activeProductsList'),
+
+    // Wallet
+    resetDemoBtn: document.getElementById('resetDemoBtn'),
+    walletHeroBalance: document.getElementById('walletHeroBalance'),
+    walletTotalEarned: document.getElementById('walletTotalEarned'),
+    walletTotalWithdrawn: document.getElementById('walletTotalWithdrawn'),
+    walletTotalPurchases: document.getElementById('walletTotalPurchases'),
+    withdrawForm: document.getElementById('withdrawForm'),
+    withdrawAmount: document.getElementById('withdrawAmount'),
+    withdrawGcash: document.getElementById('withdrawGcash'),
+    errorWithdrawAmount: document.getElementById('errorWithdrawAmount'),
+    errorWithdrawGcash: document.getElementById('errorWithdrawGcash'),
+    txSortToggleBtn: document.getElementById('txSortToggleBtn'),
+    txSortLabel: document.getElementById('txSortLabel'),
+    txEmptyState: document.getElementById('txEmptyState'),
+    txTableWrap: document.getElementById('txTableWrap'),
+    txTableBody: document.getElementById('txTableBody'),
+    txFilterBtns: document.querySelectorAll('[data-tx-filter]'),
+
+    // Modals
+    receiptModal: document.getElementById('receiptModal'),
+    receiptBody: document.getElementById('receiptBody'),
+    receiptContinueBtn: document.getElementById('receiptContinueBtn'),
+    receiptDashboardBtn: document.getElementById('receiptDashboardBtn'),
+    resetModal: document.getElementById('resetModal'),
+    cancelResetBtn: document.getElementById('cancelResetBtn'),
+    confirmResetBtn: document.getElementById('confirmResetBtn'),
+
+    // Toasts
+    toastContainer: document.getElementById('toastContainer')
+  };
+
+  /* ==================== THEME ==================== */
+  function initTheme() {
+    let saved = null;
+    try {
+      saved = localStorage.getItem(THEME_KEY);
+    } catch {
+      saved = null;
+    }
+    const prefersDark =
+      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const theme = saved === 'dark' || saved === 'light' ? saved : prefersDark ? 'dark' : 'light';
+    applyTheme(theme, false);
+  }
+
+  function applyTheme(theme, persist = true) {
+    document.documentElement.setAttribute('data-theme', theme);
+    const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+    els.themeToggleBtns.forEach((btn) => {
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    });
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+    showToast(
+      next === 'dark' ? 'Dark Mode On' : 'Light Mode On',
+      `Switched to ${next} theme and saved preference.`,
+      'info'
+    );
+  }
+
+  /* ==================== AUTH (Demo Login Gate) ==================== */
+  function getActiveSession() {
+    try {
+      const localRaw = localStorage.getItem(AUTH_SESSION_KEY);
+      if (localRaw) return JSON.parse(localRaw);
+      const sessionRaw = sessionStorage.getItem(AUTH_SESSION_KEY);
+      if (sessionRaw) return JSON.parse(sessionRaw);
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  function saveSession(session, remember) {
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+      const target = remember ? localStorage : sessionStorage;
+      target.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function clearSession() {
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode === 'register' ? 'register' : 'login';
+    const isRegister = authMode === 'register';
+
+    els.showLoginTabBtn.classList.toggle('is-active', !isRegister);
+    els.showLoginTabBtn.setAttribute('aria-selected', String(!isRegister));
+    els.showRegisterTabBtn.classList.toggle('is-active', isRegister);
+    els.showRegisterTabBtn.setAttribute('aria-selected', String(isRegister));
+
+    els.loginForm.hidden = isRegister;
+    els.registerForm.hidden = !isRegister;
+    els.authSubtitle.textContent = isRegister
+      ? 'Create your account to start shopping and earning referral commissions.'
+      : 'Sign in to access your fresh catch shop & simulated earnings dashboard.';
+
+    clearLoginErrors();
+    clearRegisterErrors();
+    syncPendingReferralUI();
+  }
+
+  function syncPendingReferralUI() {
+    const pending = getPendingRefCode();
+    if (pending) {
+      els.pendingRefCodeLabel.textContent = pending;
+      els.pendingRefBanner.hidden = false;
+      if (!els.regReferralCode.value.trim()) {
+        els.regReferralCode.value = pending;
+      }
+    } else {
+      els.pendingRefBanner.hidden = true;
+    }
+  }
+
+  function updateAuthUI() {
+    const user = getCurrentUser();
+    const isLoggedIn = Boolean(user);
+
+    els.loginScreen.hidden = isLoggedIn;
+    els.appShell.hidden = !isLoggedIn;
+    document.body.classList.toggle('is-logged-out', !isLoggedIn);
+
+    if (isLoggedIn) {
+      state = normalizeState(user.state);
+      els.logoutBtn.setAttribute(
+        'title',
+        `Sign out (${user.displayName || user.username})`
+      );
+      renderAll();
+    } else {
+      closeModal(els.receiptModal);
+      closeModal(els.resetModal);
+      clearLoginErrors();
+      clearRegisterErrors();
+      setPasswordVisibility(false);
+      setRegPasswordVisibility(false);
+      syncPendingReferralUI();
+    }
+  }
+
+  function clearLoginErrors() {
+    els.errorLoginUsername.textContent = '';
+    els.errorLoginPassword.textContent = '';
+    els.loginUsername.classList.remove('is-invalid');
+    els.loginPassword.classList.remove('is-invalid');
+  }
+
+  function clearRegisterErrors() {
+    els.errorRegFullName.textContent = '';
+    els.errorRegUsername.textContent = '';
+    els.errorRegPassword.textContent = '';
+    els.errorRegReferralCode.textContent = '';
+    els.regFullName.classList.remove('is-invalid');
+    els.regUsername.classList.remove('is-invalid');
+    els.regPassword.classList.remove('is-invalid');
+    els.regReferralCode.classList.remove('is-invalid');
+  }
+
+  function setPasswordVisibility(show) {
+    els.loginPassword.type = show ? 'text' : 'password';
+    const eye = els.togglePasswordBtn.querySelector('.icon-eye');
+    const eyeOff = els.togglePasswordBtn.querySelector('.icon-eye-off');
+    if (eye) eye.hidden = show;
+    if (eyeOff) eyeOff.hidden = !show;
+    const label = show ? 'Hide password' : 'Show password';
+    els.togglePasswordBtn.setAttribute('aria-label', label);
+    els.togglePasswordBtn.setAttribute('title', label);
+  }
+
+  function setRegPasswordVisibility(show) {
+    els.regPassword.type = show ? 'text' : 'password';
+    const eye = els.toggleRegPasswordBtn.querySelector('.icon-eye');
+    const eyeOff = els.toggleRegPasswordBtn.querySelector('.icon-eye-off');
+    if (eye) eye.hidden = show;
+    if (eyeOff) eyeOff.hidden = !show;
+    const label = show ? 'Hide password' : 'Show password';
+    els.toggleRegPasswordBtn.setAttribute('aria-label', label);
+    els.toggleRegPasswordBtn.setAttribute('title', label);
+  }
+
+  function handleLoginSubmit(event) {
+    event.preventDefault();
+    clearLoginErrors();
+
+    const usernameInput = els.loginUsername.value.trim();
+    const passwordInput = els.loginPassword.value;
+    const remember = Boolean(els.loginRemember.checked);
+
+    let hasError = false;
+
+    if (!usernameInput) {
+      els.errorLoginUsername.textContent = 'Please enter your username.';
+      els.loginUsername.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (!passwordInput) {
+      els.errorLoginPassword.textContent = 'Please enter your password.';
+      els.loginPassword.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (hasError) {
+      showToast('Missing Credentials', 'Enter both username and password to sign in.', 'error');
+      return;
+    }
+
+    const matchedUser = getUserByUsername(usernameInput);
+
+    if (!matchedUser || matchedUser.password !== passwordInput) {
+      els.loginUsername.classList.add('is-invalid');
+      els.loginPassword.classList.add('is-invalid');
+      els.errorLoginPassword.textContent =
+        'Invalid username or password. Use the demo credentials or Register a new account.';
+      showToast('Sign In Failed', 'Incorrect username or password.', 'error');
+      return;
+    }
+
+    saveSession(
+      {
+        username: matchedUser.username,
+        displayName: matchedUser.displayName,
+        loggedInAt: new Date().toISOString()
+      },
+      remember
+    );
+
+    els.loginForm.reset();
+    els.loginRemember.checked = true;
+    switchTab('shop', { skipScroll: true });
+    updateAuthUI();
+    showToast(
+      `Welcome, ${matchedUser.displayName}!`,
+      'Signed in to the Isda ni Mima Jhai demo dashboard.',
+      'success'
+    );
+  }
+
+  function handleRegisterSubmit(event) {
+    event.preventDefault();
+    clearRegisterErrors();
+
+    const fullName = els.regFullName.value.trim();
+    const usernameRaw = els.regUsername.value.trim().toLowerCase();
+    const password = els.regPassword.value;
+    const refCodeRaw = normalizeRefCode(els.regReferralCode.value);
+
+    let hasError = false;
+
+    if (fullName.length < 2) {
+      els.errorRegFullName.textContent = 'Please enter your full name (at least 2 characters).';
+      els.regFullName.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (!/^[a-z0-9_]{3,20}$/.test(usernameRaw)) {
+      els.errorRegUsername.textContent =
+        'Username must be 3–20 characters (letters, numbers, or underscores).';
+      els.regUsername.classList.add('is-invalid');
+      hasError = true;
+    } else if (getUserByUsername(usernameRaw)) {
+      els.errorRegUsername.textContent = 'That username is already taken. Choose another one.';
+      els.regUsername.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (password.length < 6) {
+      els.errorRegPassword.textContent = 'Password must be at least 6 characters.';
+      els.regPassword.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    let referrer = null;
+    if (refCodeRaw) {
+      referrer = getUserByReferralCode(refCodeRaw);
+      if (!referrer) {
+        els.errorRegReferralCode.textContent =
+          'Referral code not found. Double-check the code or leave it blank.';
+        els.regReferralCode.classList.add('is-invalid');
+        hasError = true;
+      } else if (referrer.username.toLowerCase() === usernameRaw) {
+        els.errorRegReferralCode.textContent = 'You cannot use your own referral code.';
+        els.regReferralCode.classList.add('is-invalid');
+        hasError = true;
+      }
+    }
+
+    if (hasError) {
+      showToast('Check Registration Form', 'Please fix the highlighted fields.', 'error');
+      return;
+    }
+
+    const newUser = createUserRecord({
+      username: usernameRaw,
+      password,
+      displayName: fullName,
+      referredBy: referrer ? referrer.referralCode : null,
+      existingUsers: users
+    });
+
+    users.push(newUser);
+
+    if (referrer) {
+      if (!Array.isArray(referrer.invitedUsers)) referrer.invitedUsers = [];
+      referrer.invitedUsers.push({
+        username: newUser.username,
+        displayName: newUser.displayName,
+        joinedAt: newUser.createdAt,
+        totalPurchases: 0,
+        totalCommissionEarned: 0
+      });
+    }
+
+    saveUsers(users);
+    clearPendingRefCode();
+
+    saveSession(
+      {
+        username: newUser.username,
+        displayName: newUser.displayName,
+        loggedInAt: new Date().toISOString()
+      },
+      true
+    );
+
+    els.registerForm.reset();
+    switchTab('shop', { skipScroll: true });
+    updateAuthUI();
+
+    showToast(
+      `Account Created!`,
+      referrer
+        ? `Welcome, ${newUser.displayName}! Linked to ${referrer.displayName}'s referral code.`
+        : `Welcome, ${newUser.displayName}! Your referral code is ${newUser.referralCode}.`,
+      'success',
+      4500
+    );
+  }
+
+  function handleLogout() {
+    clearSession();
+    activeTab = 'shop';
+    setAuthMode('login');
+    updateAuthUI();
+    showToast(
+      'Signed Out',
+      'Your cart, active products, and wallet data remain saved.',
+      'info'
+    );
+  }
+
+  /* ==================== TOASTS (Non-Blocking) ==================== */
+  const TOAST_ICONS = {
+    success: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+    error: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+    warning: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    info: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+  };
+
+  function showToast(title, message = '', type = 'info', duration = 3600) {
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.setAttribute('role', 'status');
+    toast.innerHTML = `
+      <span class="toast-icon" aria-hidden="true">${TOAST_ICONS[type] || TOAST_ICONS.info}</span>
+      <div class="toast-body">
+        <div class="toast-title">${escapeHtml(title)}</div>
+        ${message ? `<div class="toast-msg">${escapeHtml(message)}</div>` : ''}
+      </div>
+      <button type="button" class="toast-close" aria-label="Dismiss notification">&times;</button>
+    `;
+
+    const dismiss = () => {
+      if (toast.classList.contains('is-leaving')) return;
+      toast.classList.add('is-leaving');
+      setTimeout(() => toast.remove(), 220);
+    };
+
+    toast.querySelector('.toast-close').addEventListener('click', dismiss);
+    els.toastContainer.appendChild(toast);
+
+    // Keep stack tidy
+    while (els.toastContainer.children.length > 4) {
+      els.toastContainer.firstElementChild.remove();
+    }
+
+    setTimeout(dismiss, duration);
+  }
+
+  /* ==================== NAVIGATION ==================== */
+  function switchTab(tabName, options = {}) {
+    activeTab = tabName;
+    els.allNavTabs.forEach((btn) => {
+      const isMatch = btn.dataset.tab === tabName;
+      btn.classList.toggle('is-active', isMatch);
+      if (isMatch) {
+        btn.setAttribute('aria-current', 'page');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
+    });
+
+    els.allTabPanels.forEach((panel) => {
+      const isMatch = panel.dataset.view === tabName;
+      panel.hidden = !isMatch;
+      panel.classList.toggle('is-active', isMatch);
+    });
+
+    renderAll();
+    if (!options.skipScroll) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (options.focusCheckout && state.cart.length > 0) {
+      setTimeout(() => {
+        els.checkoutName.focus({ preventScroll: false });
+      }, 120);
+    }
+  }
+
+  /* ==================== METRICS HELPERS ==================== */
+  function getCartSummary() {
+    let totalItems = 0;
+    let totalPrice = 0;
+    let combinedDaily = 0;
+
+    state.cart.forEach((entry) => {
+      const prod = getProductById(entry.productId);
+      if (!prod) return;
+      totalItems += entry.qty;
+      totalPrice += prod.price * entry.qty;
+      combinedDaily += prod.dailyEarning * entry.qty;
+    });
+
+    return {
+      totalItems,
+      totalPrice: roundMoney(totalPrice),
+      combinedDaily: roundMoney(combinedDaily)
+    };
+  }
+
+  function getDashboardSummary() {
+    let totalInvestment = 0;
+    let combinedDaily = 0;
+    let totalUnits = 0;
+    let totalAccumulated = 0;
+
+    state.activeProducts.forEach((lot) => {
+      totalUnits += lot.qty;
+      totalInvestment += lot.unitPrice * lot.qty;
+      combinedDaily += lot.dailyEarning * lot.qty;
+      totalAccumulated += lot.accumulatedEarnings || 0;
+    });
+
+    return {
+      totalInvestment: roundMoney(totalInvestment),
+      combinedDaily: roundMoney(combinedDaily),
+      totalUnits,
+      totalAccumulated: roundMoney(totalAccumulated)
+    };
+  }
+
+  function getWalletTotals() {
+    let totalEarned = 0;
+    let totalWithdrawn = 0;
+    let totalPurchases = 0;
+
+    state.transactions.forEach((tx) => {
+      if (tx.type === 'earning') totalEarned += tx.amount;
+      if (tx.type === 'withdrawal') totalWithdrawn += tx.amount;
+      if (tx.type === 'purchase') totalPurchases += tx.amount;
+    });
+
+    return {
+      totalEarned: roundMoney(totalEarned),
+      totalWithdrawn: roundMoney(totalWithdrawn),
+      totalPurchases: roundMoney(totalPurchases)
+    };
+  }
+
+  /* ==================== RENDERING ==================== */
+  function renderHeaderAndHero() {
+    const cartSum = getCartSummary();
+    const dashSum = getDashboardSummary();
+
+    // Header wallet & badges
+    els.headerWalletBalance.textContent = formatPHP(state.walletBalance);
+
+    const setBadge = (el, count) => {
+      if (count > 0) {
+        el.textContent = count > 99 ? '99+' : String(count);
+        el.hidden = false;
+      } else {
+        el.hidden = true;
+      }
+    };
+
+    setBadge(els.navCartBadge, cartSum.totalItems);
+    setBadge(els.mobileCartBadge, cartSum.totalItems);
+    setBadge(els.navProductsBadge, state.activeProducts.length);
+    setBadge(els.mobileProductsBadge, state.activeProducts.length);
+
+    // Hero mini stats
+    els.heroActiveDaily.textContent = `${formatPHP(dashSum.combinedDaily)}/day`;
+    els.heroInvestment.textContent = formatPHP(dashSum.totalInvestment);
+    els.heroDays.textContent = `${state.totalDaysSimulated} ${state.totalDaysSimulated === 1 ? 'day' : 'days'}`;
+    els.heroCartTotal.textContent = formatPHP(cartSum.totalPrice);
+  }
+
+  function renderShop() {
+    els.productGrid.innerHTML = PRODUCTS.map((product, index) => {
+      const qty = shopQuantities[product.id] || 1;
+      const previewDaily = formatPHP(product.dailyEarning * qty);
+      return `
+        <article class="product-card" data-product-card="${product.id}">
+          <div class="product-media">
+            <img
+              src="${product.image}"
+              alt="${escapeHtml(product.name)}"
+              loading="lazy"
+              onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"
+            />
+            <span class="product-index-badge">#${index + 1}</span>
+            <span class="product-rate-badge">25% / day</span>
+          </div>
+          <div class="product-body">
+            <div>
+              <h3 class="product-title">${escapeHtml(product.name)}</h3>
+              <p class="product-desc">${escapeHtml(product.description)}</p>
+            </div>
+
+            <div class="product-pricing">
+              <div class="price-col">
+                <span class="price-label">Price</span>
+                <span class="price-value tabular">${formatPHP(product.price)}</span>
+              </div>
+              <div class="price-col is-return">
+                <span class="price-label">Daily Earning</span>
+                <span class="price-value tabular">${formatPHP(product.dailyEarning)}/day</span>
+              </div>
+            </div>
+
+            <div class="qty-row">
+              <div>
+                <div class="qty-label">Quantity</div>
+                <div class="qty-preview tabular" data-qty-preview="${product.id}">
+                  ${qty > 1 ? `Total: ${previewDaily}/day` : `Rate: 25%/day flat`}
+                </div>
+              </div>
+              <div class="qty-stepper" aria-label="Quantity selector for ${escapeHtml(product.name)}">
+                <button type="button" class="qty-btn" data-shop-dec="${product.id}" aria-label="Decrease quantity">&minus;</button>
+                <input
+                  type="number"
+                  class="qty-input tabular"
+                  min="1"
+                  max="99"
+                  value="${qty}"
+                  data-shop-qty="${product.id}"
+                  aria-label="Quantity"
+                />
+                <button type="button" class="qty-btn" data-shop-inc="${product.id}" aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+
+            <div class="product-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-add-cart="${product.id}">
+                Add to Cart
+              </button>
+              <button type="button" class="btn btn-primary btn-sm" data-buy-now="${product.id}">
+                Buy Now
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderCart() {
+    const cartSum = getCartSummary();
+    const isEmpty = state.cart.length === 0;
+
+    els.cartEmptyState.hidden = !isEmpty;
+    els.cartContentLayout.hidden = isEmpty;
+
+    els.cartItemCount.textContent = String(cartSum.totalItems);
+    els.cartTotalPrice.textContent = formatPHP(cartSum.totalPrice);
+    els.cartCombinedDaily.textContent = `${formatPHP(cartSum.combinedDaily)}/day`;
+    els.checkoutWalletAvail.textContent = formatPHP(state.walletBalance);
+    els.checkoutAmountDue.textContent = formatPHP(cartSum.totalPrice);
+    els.checkoutEstDaily.textContent = `+${formatPHP(cartSum.combinedDaily)}/day`;
+
+    if (isEmpty) {
+      els.cartList.innerHTML = '';
+      return;
+    }
+
+    els.cartList.innerHTML = state.cart
+      .map((entry) => {
+        const prod = getProductById(entry.productId);
+        if (!prod) return '';
+        const subtotal = roundMoney(prod.price * entry.qty);
+        const dailyTotal = roundMoney(prod.dailyEarning * entry.qty);
+        return `
+          <div class="cart-item" data-cart-item="${prod.id}">
+            <img
+              class="cart-thumb"
+              src="${prod.image}"
+              alt="${escapeHtml(prod.name)}"
+              onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"
+            />
+            <div class="cart-item-info">
+              <h3>${escapeHtml(prod.name)}</h3>
+              <div class="cart-item-meta tabular">${formatPHP(prod.price)} each &bull; 25%/day</div>
+              <div class="cart-item-return tabular">+${formatPHP(dailyTotal)}/day (${formatPHP(prod.dailyEarning)} &times; ${entry.qty})</div>
+            </div>
+            <div class="cart-item-controls">
+              <div class="cart-item-subtotal tabular">${formatPHP(subtotal)}</div>
+              <div class="cart-remove-row">
+                <div class="qty-stepper" aria-label="Cart quantity for ${escapeHtml(prod.name)}">
+                  <button type="button" class="qty-btn" data-cart-dec="${prod.id}" aria-label="Decrease quantity">&minus;</button>
+                  <input
+                    type="number"
+                    class="qty-input tabular"
+                    min="1"
+                    max="99"
+                    value="${entry.qty}"
+                    data-cart-qty="${prod.id}"
+                    aria-label="Cart item quantity"
+                  />
+                  <button type="button" class="qty-btn" data-cart-inc="${prod.id}" aria-label="Increase quantity">+</button>
+                </div>
+                <button type="button" class="remove-btn" data-cart-remove="${prod.id}" aria-label="Remove ${escapeHtml(prod.name)}">
+                  Remove
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderDashboard() {
+    const dash = getDashboardSummary();
+
+    els.dashWalletBalance.textContent = formatPHP(state.walletBalance);
+    els.dashActiveInvestment.textContent = formatPHP(dash.totalInvestment);
+    els.dashActiveUnits.textContent = String(dash.totalUnits);
+    els.dashDailyEarnings.textContent = `${formatPHP(dash.combinedDaily)}/day`;
+    els.dashDaysSimulated.textContent = `${state.totalDaysSimulated}`;
+    els.dashTotalAccumulated.textContent = formatPHP(dash.totalAccumulated);
+    els.activeCountChip.textContent = `${state.activeProducts.length} Active`;
+
+    const isEmpty = state.activeProducts.length === 0;
+    els.activeProductsEmpty.hidden = !isEmpty;
+    els.activeProductsList.hidden = isEmpty;
+
+    if (isEmpty) {
+      els.activeProductsList.innerHTML = '';
+      return;
+    }
+
+    // Show newest purchases first on the dashboard
+    const ordered = [...state.activeProducts].reverse();
+
+    els.activeProductsList.innerHTML = ordered
+      .map((lot) => {
+        const totalCost = roundMoney(lot.unitPrice * lot.qty);
+        const dailyReturn = roundMoney(lot.dailyEarning * lot.qty);
+        const accumulated = roundMoney(lot.accumulatedEarnings || 0);
+        const roiPct = totalCost > 0 ? Math.min(100, Math.round((accumulated / totalCost) * 100)) : 0;
+        const multiple = totalCost > 0 ? accumulated / totalCost : 0;
+
+        return `
+          <article class="active-item">
+            <div class="active-item-top">
+              <img
+                class="active-thumb"
+                src="${escapeHtml(lot.image || FALLBACK_IMG)}"
+                alt="${escapeHtml(lot.name)}"
+                onerror="this.onerror=null;this.src='${FALLBACK_IMG}';"
+              />
+              <div class="active-title-wrap">
+                <h3>${escapeHtml(lot.name)}</h3>
+                <div class="active-meta">
+                  Order <strong>${escapeHtml(lot.orderId)}</strong> &bull; Purchased ${escapeHtml(formatShortDate(lot.purchasedAt))}
+                </div>
+              </div>
+              <span class="chip chip-green">Qty: ${lot.qty}</span>
+            </div>
+
+            <div class="active-stats">
+              <div class="active-stat">
+                <span class="active-stat-lbl">Purchase</span>
+                <span class="active-stat-val tabular">${formatPHP(totalCost)}</span>
+              </div>
+              <div class="active-stat">
+                <span class="active-stat-lbl">Daily Return</span>
+                <span class="active-stat-val is-green tabular">${formatPHP(dailyReturn)}/d</span>
+              </div>
+              <div class="active-stat">
+                <span class="active-stat-lbl">Days Paid</span>
+                <span class="active-stat-val tabular">${lot.daysCredited || 0}</span>
+              </div>
+              <div class="active-stat">
+                <span class="active-stat-lbl">Accumulated</span>
+                <span class="active-stat-val is-green tabular">${formatPHP(accumulated)}</span>
+              </div>
+            </div>
+
+            <div class="progress-wrap">
+              <div class="progress-labels">
+                <span>Simulated Payback (4 days = 100%)</span>
+                <span class="tabular">${multiple >= 1 ? `${(multiple * 100).toFixed(0)}% earned` : `${roiPct}%`}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" style="width: ${roiPct}%"></div>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  function renderWallet() {
+    const totals = getWalletTotals();
+
+    els.walletHeroBalance.textContent = formatPHP(state.walletBalance);
+    els.walletTotalEarned.textContent = formatPHP(totals.totalEarned);
+    els.walletTotalWithdrawn.textContent = formatPHP(totals.totalWithdrawn);
+    els.walletTotalPurchases.textContent = formatPHP(totals.totalPurchases);
+    els.txSortLabel.textContent = txSortNewest ? 'Newest' : 'Oldest';
+
+    // Filter pills active state
+    els.txFilterBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.txFilter === txFilter);
+    });
+
+    const filtered = state.transactions.filter((tx) => {
+      if (txFilter === 'all') return true;
+      return tx.type === txFilter;
+    });
+
+    const ordered = txSortNewest ? [...filtered].reverse() : [...filtered];
+
+    const isEmpty = ordered.length === 0;
+    els.txEmptyState.hidden = !isEmpty;
+    els.txTableWrap.hidden = isEmpty;
+
+    if (isEmpty) {
+      els.txTableBody.innerHTML = '';
+      return;
+    }
+
+    const typeMeta = {
+      purchase: { label: 'Purchase', chip: 'chip-teal' },
+      earning: { label: 'Daily Earning', chip: 'chip-green' },
+      referral: { label: 'Referral Commission', chip: 'chip-accent' },
+      withdrawal: { label: 'Withdrawal', chip: 'chip-danger' }
+    };
+
+    els.txTableBody.innerHTML = ordered
+      .map((tx) => {
+        const meta = typeMeta[tx.type] || { label: tx.type, chip: 'chip-teal' };
+        let amountClass = 'is-neutral';
+        let prefix = '';
+
+        if (tx.balanceImpact === 'credit') {
+          amountClass = 'is-pos';
+          prefix = '+';
+        } else if (tx.balanceImpact === 'debit') {
+          amountClass = 'is-neg';
+          prefix = '-';
+        }
+
+        return `
+          <tr>
+            <td><span class="chip ${meta.chip}">${escapeHtml(meta.label)}</span></td>
+            <td><span class="tx-ref">${escapeHtml(tx.refId)}</span></td>
+            <td>
+              <strong>${escapeHtml(tx.title)}</strong>
+              ${tx.subtitle ? `<span class="tx-sub">${escapeHtml(tx.subtitle)}</span>` : ''}
+            </td>
+            <td class="tx-date">${escapeHtml(formatDateTime(tx.timestamp))}</td>
+            <td class="text-right">
+              <span class="tx-amt tabular ${amountClass}">${prefix}${formatPHP(tx.amount)}</span>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
+  function renderReferAndEarn() {
+    const user = getCurrentUser();
+    if (!user) return;
+
+    const ratePct = Math.round(REFERRAL_COMMISSION_RATE * 100);
+    const inviteLink = buildInviteLink(user.referralCode);
+    const invited = Array.isArray(user.invitedUsers) ? user.invitedUsers : [];
+
+    els.referRateBadge.textContent = `${ratePct}% Commission`;
+    els.referRateDisplay.textContent = `${ratePct}%`;
+    els.referCodeDisplay.textContent = user.referralCode;
+    els.inviteLinkInput.value = inviteLink;
+    els.referTotalInvited.textContent = String(invited.length);
+    els.referTotalEarned.textContent = formatPHP(user.totalReferralEarnings || 0);
+    els.referCountChip.textContent = `${invited.length} Invited`;
+
+    const isEmpty = invited.length === 0;
+    els.referEmptyState.hidden = !isEmpty;
+    els.referTableWrap.hidden = isEmpty;
+
+    if (isEmpty) {
+      els.referTableBody.innerHTML = '';
+      return;
+    }
+
+    const ordered = [...invited].reverse();
+    els.referTableBody.innerHTML = ordered
+      .map(
+        (inv) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(inv.displayName || inv.username)}</strong>
+              <span class="tx-sub">@${escapeHtml(inv.username)}</span>
+            </td>
+            <td class="tx-date">${escapeHtml(formatShortDate(inv.joinedAt))}</td>
+            <td class="text-right tabular">${formatPHP(inv.totalPurchases || 0)}</td>
+            <td class="text-right">
+              <span class="tx-amt tabular is-pos">+${formatPHP(inv.totalCommissionEarned || 0)}</span>
+            </td>
+          </tr>
+        `
+      )
+      .join('');
+  }
+
+  function renderAll() {
+    renderHeaderAndHero();
+    renderShop();
+    renderCart();
+    renderDashboard();
+    renderWallet();
+    renderReferAndEarn();
+  }
+
+  /* ==================== CART ACTIONS ==================== */
+  function clampQty(value) {
+    const num = parseInt(value, 10);
+    if (isNaN(num) || num < 1) return 1;
+    if (num > 99) return 99;
+    return num;
+  }
+
+  function addToCart(productId, qty, openCheckout = false) {
+    const prod = getProductById(productId);
+    if (!prod) return;
+    const cleanQty = clampQty(qty);
+
+    const existing = state.cart.find((item) => item.productId === productId);
+    if (existing) {
+      existing.qty = clampQty(existing.qty + cleanQty);
+    } else {
+      state.cart.push({ productId, qty: cleanQty });
+    }
+
+    // Reset card selector to 1 for clarity
+    shopQuantities[productId] = 1;
+
+    saveState();
+    renderAll();
+
+    if (openCheckout) {
+      showToast(
+        'Ready for Checkout',
+        `Added ${cleanQty} × ${prod.name}. Complete your details below.`,
+        'info'
+      );
+      switchTab('cart', { focusCheckout: true });
+    } else {
+      showToast(
+        'Added to Cart',
+        `${cleanQty} × ${prod.name} (${formatPHP(prod.price * cleanQty)}) added.`,
+        'success'
+      );
+    }
+  }
+
+  function updateCartQty(productId, newQty) {
+    const entry = state.cart.find((item) => item.productId === productId);
+    if (!entry) return;
+    entry.qty = clampQty(newQty);
+    saveState();
+    renderAll();
+  }
+
+  function removeFromCart(productId) {
+    const prod = getProductById(productId);
+    state.cart = state.cart.filter((item) => item.productId !== productId);
+    saveState();
+    renderAll();
+    if (prod) {
+      showToast('Item Removed', `${prod.name} removed from your cart.`, 'info');
+    }
+  }
+
+  function clearCart() {
+    if (state.cart.length === 0) return;
+    state.cart = [];
+    saveState();
+    renderAll();
+    showToast('Cart Cleared', 'All items were removed from your cart.', 'info');
+  }
+
+  /* ==================== CHECKOUT & RECEIPT ==================== */
+  function clearCheckoutErrors() {
+    els.errorCheckoutName.textContent = '';
+    els.errorCheckoutContact.textContent = '';
+    els.errorCheckoutPayment.textContent = '';
+    els.checkoutName.classList.remove('is-invalid');
+    els.checkoutContact.classList.remove('is-invalid');
+  }
+
+  function handleCheckoutSubmit(event) {
+    event.preventDefault();
+    clearCheckoutErrors();
+
+    if (state.cart.length === 0) {
+      showToast('Cart is Empty', 'Add at least one seafood pack before checking out.', 'warning');
+      return;
+    }
+
+    const fullName = els.checkoutName.value.trim();
+    const contactRaw = els.checkoutContact.value.trim();
+    const paymentRadio = els.checkoutForm.querySelector('input[name="paymentMethod"]:checked');
+    const paymentMethod = paymentRadio ? paymentRadio.value : 'GCash';
+    const cartSum = getCartSummary();
+
+    let hasError = false;
+
+    if (fullName.length < 2) {
+      els.errorCheckoutName.textContent = 'Please enter your full name (at least 2 characters).';
+      els.checkoutName.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (!isValidPhMobile(contactRaw)) {
+      els.errorCheckoutContact.textContent =
+        'Enter a valid PH mobile number (e.g., 0917 123 4567 or +639171234567).';
+      els.checkoutContact.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (paymentMethod === 'Wallet Balance' && state.walletBalance < cartSum.totalPrice) {
+      const shortage = roundMoney(cartSum.totalPrice - state.walletBalance);
+      els.errorCheckoutPayment.textContent = `Insufficient wallet balance. You need ${formatPHP(shortage)} more, or choose GCash / Cash on Delivery.`;
+      hasError = true;
+    }
+
+    if (hasError) {
+      showToast('Check Checkout Form', 'Please fix the highlighted fields to place your order.', 'error');
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const orderId = `IMJ-${state.nextOrderNumber++}`;
+    const displayContact = formatDisplayMobile(contactRaw);
+
+    // Deduct if paid via Wallet Balance
+    if (paymentMethod === 'Wallet Balance') {
+      state.walletBalance = roundMoney(state.walletBalance - cartSum.totalPrice);
+    }
+
+    // Build order items & activate products immediately
+    const orderItems = [];
+    state.cart.forEach((entry, idx) => {
+      const prod = getProductById(entry.productId);
+      if (!prod) return;
+      const lineTotal = roundMoney(prod.price * entry.qty);
+      const lineDaily = roundMoney(prod.dailyEarning * entry.qty);
+
+      orderItems.push({
+        productId: prod.id,
+        name: prod.name,
+        qty: entry.qty,
+        unitPrice: prod.price,
+        dailyEarning: prod.dailyEarning,
+        lineTotal,
+        lineDaily
+      });
+
+      state.activeProducts.push({
+        lotId: `${orderId}-${prod.id}-${idx}`,
+        orderId,
+        productId: prod.id,
+        name: prod.name,
+        image: prod.image,
+        unitPrice: prod.price,
+        dailyEarning: prod.dailyEarning,
+        qty: entry.qty,
+        purchasedAt: nowIso,
+        daysCredited: 0,
+        accumulatedEarnings: 0
+      });
+    });
+
+    const orderRecord = {
+      orderId,
+      customerName: fullName,
+      contactNumber: displayContact,
+      paymentMethod,
+      items: orderItems,
+      totalPrice: cartSum.totalPrice,
+      combinedDaily: cartSum.combinedDaily,
+      createdAt: nowIso
+    };
+
+    state.orders.push(orderRecord);
+
+    // Log purchase in transaction history
+    const itemSummary = orderItems.map((i) => `${i.name} × ${i.qty}`).join(', ');
+    state.transactions.push({
+      id: `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'purchase',
+      refId: orderId,
+      title: `Order Placed (${orderItems.reduce((s, i) => s + i.qty, 0)} unit${orderItems.reduce((s, i) => s + i.qty, 0) === 1 ? '' : 's'})`,
+      subtitle: `${itemSummary} • Paid via ${paymentMethod}`,
+      amount: cartSum.totalPrice,
+      balanceImpact: paymentMethod === 'Wallet Balance' ? 'debit' : 'external',
+      timestamp: nowIso
+    });
+
+    // Credit Referral Commission to inviter if buyer was referred
+    const buyer = getCurrentUser();
+    if (buyer && buyer.referredBy) {
+      const inviter = getUserByReferralCode(buyer.referredBy);
+      if (inviter && inviter.username !== buyer.username) {
+        const commission = roundMoney(cartSum.totalPrice * REFERRAL_COMMISSION_RATE);
+        inviter.state = normalizeState(inviter.state);
+        inviter.state.walletBalance = roundMoney(inviter.state.walletBalance + commission);
+        inviter.totalReferralEarnings = roundMoney(
+          (inviter.totalReferralEarnings || 0) + commission
+        );
+
+        if (!Array.isArray(inviter.invitedUsers)) inviter.invitedUsers = [];
+        let invitedEntry = inviter.invitedUsers.find(
+          (entry) => entry.username === buyer.username
+        );
+        if (!invitedEntry) {
+          invitedEntry = {
+            username: buyer.username,
+            displayName: buyer.displayName,
+            joinedAt: buyer.createdAt || nowIso,
+            totalPurchases: 0,
+            totalCommissionEarned: 0
+          };
+          inviter.invitedUsers.push(invitedEntry);
+        }
+        invitedEntry.totalPurchases = roundMoney(
+          (invitedEntry.totalPurchases || 0) + cartSum.totalPrice
+        );
+        invitedEntry.totalCommissionEarned = roundMoney(
+          (invitedEntry.totalCommissionEarned || 0) + commission
+        );
+
+        inviter.state.transactions.push({
+          id: `TX-REF-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: 'referral',
+          refId: `REF-${orderId}`,
+          title: 'Referral Commission',
+          subtitle: `${buyer.displayName} (@${buyer.username}) • ${itemSummary} (${formatPHP(cartSum.totalPrice)})`,
+          amount: commission,
+          balanceImpact: 'credit',
+          timestamp: nowIso
+        });
+        saveUsers(users);
+      }
+    }
+
+    // Clear cart & form inputs
+    state.cart = [];
+    els.checkoutForm.reset();
+    saveState();
+    renderAll();
+
+    showReceiptModal(orderRecord);
+    showToast(
+      `Order ${orderId} Placed!`,
+      `${formatPHP(orderRecord.totalPrice)} confirmed. Earning ${formatPHP(orderRecord.combinedDaily)}/day.`,
+      'success',
+      4500
+    );
+  }
+
+  function showReceiptModal(order) {
+    const itemsHtml = order.items
+      .map(
+        (item) => `
+          <div class="receipt-line">
+            <div>
+              <strong>${escapeHtml(item.name)}</strong> &times; ${item.qty}
+              <span class="receipt-line-sub tabular">+${formatPHP(item.lineDaily)}/day (25%/day)</span>
+            </div>
+            <strong class="tabular">${formatPHP(item.lineTotal)}</strong>
+          </div>
+        `
+      )
+      .join('');
+
+    els.receiptBody.innerHTML = `
+      <div class="receipt-meta-grid">
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Order ID</span>
+          <span class="receipt-meta-val tabular">${escapeHtml(order.orderId)}</span>
+        </div>
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Date</span>
+          <span class="receipt-meta-val">${escapeHtml(formatDateTime(order.createdAt))}</span>
+        </div>
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Customer</span>
+          <span class="receipt-meta-val">${escapeHtml(order.customerName)}</span>
+        </div>
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Contact</span>
+          <span class="receipt-meta-val tabular">${escapeHtml(order.contactNumber)}</span>
+        </div>
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Payment Method</span>
+          <span class="receipt-meta-val">${escapeHtml(order.paymentMethod)}</span>
+        </div>
+        <div class="receipt-meta-item">
+          <span class="receipt-meta-lbl">Status</span>
+          <span class="receipt-meta-val" style="color: var(--green);">Activated Immediately</span>
+        </div>
+      </div>
+
+      <div class="receipt-items">
+        ${itemsHtml}
+      </div>
+
+      <div class="receipt-totals">
+        <div class="receipt-total-row is-grand">
+          <span>Total Paid</span>
+          <span class="tabular">${formatPHP(order.totalPrice)}</span>
+        </div>
+        <div class="receipt-total-row is-earn">
+          <span>Combined Daily Earnings</span>
+          <span class="tabular">+${formatPHP(order.combinedDaily)}/day</span>
+        </div>
+      </div>
+    `;
+
+    openModal(els.receiptModal);
+  }
+
+  /* ==================== SIMULATE NEXT DAY (+24h) ==================== */
+  function simulateNextDay() {
+    if (state.activeProducts.length === 0) {
+      showToast(
+        'No Active Products',
+        'Purchase at least one seafood pack in the Shop to simulate daily earnings.',
+        'warning'
+      );
+      return;
+    }
+
+    state.totalDaysSimulated += 1;
+    const dayNum = state.totalDaysSimulated;
+    const nowIso = new Date().toISOString();
+    let totalCredited = 0;
+
+    state.activeProducts.forEach((lot, idx) => {
+      const payout = roundMoney(lot.dailyEarning * lot.qty);
+      lot.daysCredited = (lot.daysCredited || 0) + 1;
+      lot.accumulatedEarnings = roundMoney((lot.accumulatedEarnings || 0) + payout);
+      state.walletBalance = roundMoney(state.walletBalance + payout);
+      totalCredited = roundMoney(totalCredited + payout);
+
+      state.transactions.push({
+        id: `TX-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        type: 'earning',
+        refId: `DAY-${String(dayNum).padStart(2, '0')}`,
+        title: `Daily Earning: ${lot.name}`,
+        subtitle: `${lot.qty} unit${lot.qty === 1 ? '' : 's'} (${lot.orderId}) • 25% daily payout`,
+        amount: payout,
+        balanceImpact: 'credit',
+        timestamp: nowIso
+      });
+    });
+
+    saveState();
+    renderAll();
+
+    showToast(
+      `Day ${dayNum} Simulated (+24h)`,
+      `Credited ${formatPHP(totalCredited)} across ${state.activeProducts.length} active product${state.activeProducts.length === 1 ? '' : 's'} to your Wallet.`,
+      'success',
+      4200
+    );
+  }
+
+  /* ==================== WITHDRAW TO GCASH ==================== */
+  function clearWithdrawErrors() {
+    els.errorWithdrawAmount.textContent = '';
+    els.errorWithdrawGcash.textContent = '';
+    els.withdrawAmount.classList.remove('is-invalid');
+    els.withdrawGcash.classList.remove('is-invalid');
+  }
+
+  function handleWithdrawSubmit(event) {
+    event.preventDefault();
+    clearWithdrawErrors();
+
+    const amountVal = parseFloat(els.withdrawAmount.value);
+    const gcashRaw = els.withdrawGcash.value.trim();
+
+    let hasError = false;
+
+    if (isNaN(amountVal) || amountVal <= 0) {
+      els.errorWithdrawAmount.textContent = 'Enter a valid withdrawal amount greater than ₱0.00.';
+      els.withdrawAmount.classList.add('is-invalid');
+      hasError = true;
+    } else if (roundMoney(amountVal) > state.walletBalance) {
+      els.errorWithdrawAmount.textContent = `Insufficient balance. Maximum available is ${formatPHP(state.walletBalance)}.`;
+      els.withdrawAmount.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (!isValidPhMobile(gcashRaw)) {
+      els.errorWithdrawGcash.textContent =
+        'Enter a valid GCash mobile number (e.g., 0917 123 4567).';
+      els.withdrawGcash.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (hasError) {
+      showToast('Withdrawal Validation Failed', 'Please check your amount and GCash number.', 'error');
+      return;
+    }
+
+    const amount = roundMoney(amountVal);
+    const refId = `WDR-${state.nextWithdrawNumber++}`;
+    const displayGcash = formatDisplayMobile(gcashRaw);
+    const nowIso = new Date().toISOString();
+
+    state.walletBalance = roundMoney(state.walletBalance - amount);
+    state.transactions.push({
+      id: `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'withdrawal',
+      refId,
+      title: 'GCash Withdrawal (Mock)',
+      subtitle: `Sent to ${displayGcash}`,
+      amount,
+      balanceImpact: 'debit',
+      timestamp: nowIso
+    });
+
+    els.withdrawForm.reset();
+    saveState();
+    renderAll();
+
+    showToast(
+      'Withdrawal Requested',
+      `${formatPHP(amount)} deducted for mock GCash payout to ${displayGcash} (${refId}).`,
+      'success',
+      4500
+    );
+  }
+
+  /* ==================== MODALS & RESET DEMO DATA ==================== */
+  function openModal(modalEl) {
+    modalEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal(modalEl) {
+    modalEl.hidden = true;
+    if (els.receiptModal.hidden && els.resetModal.hidden) {
+      document.body.style.overflow = '';
+    }
+  }
+
+  function performResetDemoData() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    state = createDefaultState();
+    Object.keys(shopQuantities).forEach((k) => {
+      shopQuantities[k] = 1;
+    });
+    txFilter = 'all';
+    txSortNewest = true;
+    clearCheckoutErrors();
+    clearWithdrawErrors();
+    els.checkoutForm.reset();
+    els.withdrawForm.reset();
+    closeModal(els.resetModal);
+    switchTab('shop');
+    showToast(
+      'Demo Data Reset',
+      'localStorage cleared. Wallet, products, and transactions are fresh.',
+      'info',
+      3800
+    );
+  }
+
+  /* ==================== EVENT BINDING ==================== */
+  function bindEvents() {
+    // Auth events
+    els.showLoginTabBtn.addEventListener('click', () => setAuthMode('login'));
+    els.showRegisterTabBtn.addEventListener('click', () => setAuthMode('register'));
+    els.loginForm.addEventListener('submit', handleLoginSubmit);
+    els.registerForm.addEventListener('submit', handleRegisterSubmit);
+    els.logoutBtn.addEventListener('click', handleLogout);
+    els.togglePasswordBtn.addEventListener('click', () => {
+      setPasswordVisibility(els.loginPassword.type === 'password');
+    });
+    els.toggleRegPasswordBtn.addEventListener('click', () => {
+      setRegPasswordVisibility(els.regPassword.type === 'password');
+    });
+    els.fillDemoCredsBtn.addEventListener('click', () => {
+      setAuthMode('login');
+      clearLoginErrors();
+      els.loginUsername.value = DEFAULT_CREDENTIALS.username;
+      els.loginPassword.value = DEFAULT_CREDENTIALS.password;
+      showToast('Demo Credentials Filled', 'Click Sign In to continue.', 'info', 2500);
+    });
+
+    // Copy Invite Link button
+    els.copyInviteLinkBtn.addEventListener('click', async () => {
+      const link = els.inviteLinkInput.value;
+      if (!link) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(link);
+        } else {
+          els.inviteLinkInput.select();
+          document.execCommand('copy');
+        }
+        showToast('Invite link copied!', 'Share it with friends to earn commission.', 'success');
+      } catch {
+        els.inviteLinkInput.select();
+        showToast('Select & Copy', 'Press Ctrl+C to copy your invite link.', 'info');
+      }
+    });
+
+    // Theme toggles (login screen & header)
+    els.themeToggleBtns.forEach((btn) => {
+      btn.addEventListener('click', toggleTheme);
+    });
+
+    // Navigation clicks
+    els.brandHomeBtn.addEventListener('click', () => switchTab('shop'));
+    els.headerWalletPill.addEventListener('click', () => switchTab('wallet'));
+    els.heroGoCartBtn.addEventListener('click', () => switchTab('cart'));
+    els.heroGoDashboardBtn.addEventListener('click', () => switchTab('products'));
+    els.cartContinueBtn.addEventListener('click', () => switchTab('shop'));
+    els.emptyShopBtn.addEventListener('click', () => switchTab('shop'));
+    els.activeGoShopBtn.addEventListener('click', () => switchTab('shop'));
+
+    els.allNavTabs.forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Shop Grid Delegation
+    els.productGrid.addEventListener('click', (e) => {
+      const decBtn = e.target.closest('[data-shop-dec]');
+      const incBtn = e.target.closest('[data-shop-inc]');
+      const addBtn = e.target.closest('[data-add-cart]');
+      const buyBtn = e.target.closest('[data-buy-now]');
+
+      if (decBtn) {
+        const id = decBtn.dataset.shopDec;
+        shopQuantities[id] = clampQty((shopQuantities[id] || 1) - 1);
+        updateShopCardQtyUI(id);
+      } else if (incBtn) {
+        const id = incBtn.dataset.shopInc;
+        shopQuantities[id] = clampQty((shopQuantities[id] || 1) + 1);
+        updateShopCardQtyUI(id);
+      } else if (addBtn) {
+        const id = addBtn.dataset.addCart;
+        addToCart(id, shopQuantities[id] || 1, false);
+      } else if (buyBtn) {
+        const id = buyBtn.dataset.buyNow;
+        addToCart(id, shopQuantities[id] || 1, true);
+      }
+    });
+
+    els.productGrid.addEventListener('change', (e) => {
+      const qtyInput = e.target.closest('[data-shop-qty]');
+      if (!qtyInput) return;
+      const id = qtyInput.dataset.shopQty;
+      shopQuantities[id] = clampQty(qtyInput.value);
+      updateShopCardQtyUI(id);
+    });
+
+    // Cart List Delegation
+    els.cartList.addEventListener('click', (e) => {
+      const decBtn = e.target.closest('[data-cart-dec]');
+      const incBtn = e.target.closest('[data-cart-inc]');
+      const remBtn = e.target.closest('[data-cart-remove]');
+
+      if (decBtn) {
+        const id = decBtn.dataset.cartDec;
+        const entry = state.cart.find((i) => i.productId === id);
+        if (entry) updateCartQty(id, entry.qty - 1);
+      } else if (incBtn) {
+        const id = incBtn.dataset.cartInc;
+        const entry = state.cart.find((i) => i.productId === id);
+        if (entry) updateCartQty(id, entry.qty + 1);
+      } else if (remBtn) {
+        removeFromCart(remBtn.dataset.cartRemove);
+      }
+    });
+
+    els.cartList.addEventListener('change', (e) => {
+      const qtyInput = e.target.closest('[data-cart-qty]');
+      if (!qtyInput) return;
+      updateCartQty(qtyInput.dataset.cartQty, qtyInput.value);
+    });
+
+    els.clearCartBtn.addEventListener('click', clearCart);
+
+    // Checkout form submit
+    els.checkoutForm.addEventListener('submit', handleCheckoutSubmit);
+
+    // Simulate Next Day (+24h)
+    els.simulateDayBtn.addEventListener('click', simulateNextDay);
+
+    // Withdraw form submit & quick chips
+    els.withdrawForm.addEventListener('submit', handleWithdrawSubmit);
+    els.withdrawForm.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-quick-amount]');
+      if (!chip) return;
+      const val = chip.dataset.quickAmount;
+      if (val === 'max') {
+        els.withdrawAmount.value = state.walletBalance > 0 ? state.walletBalance.toFixed(2) : '';
+        if (state.walletBalance <= 0) {
+          showToast('Empty Wallet', 'Simulate a day first to earn balance for withdrawal.', 'info');
+        }
+      } else {
+        els.withdrawAmount.value = Number(val).toFixed(2);
+      }
+      els.errorWithdrawAmount.textContent = '';
+      els.withdrawAmount.classList.remove('is-invalid');
+    });
+
+    // Transaction filters & sort
+    els.txFilterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        txFilter = btn.dataset.txFilter;
+        renderWallet();
+      });
+    });
+
+    els.txSortToggleBtn.addEventListener('click', () => {
+      txSortNewest = !txSortNewest;
+      renderWallet();
+    });
+
+    // Receipt modal buttons
+    els.receiptContinueBtn.addEventListener('click', () => {
+      closeModal(els.receiptModal);
+      switchTab('shop');
+    });
+    els.receiptDashboardBtn.addEventListener('click', () => {
+      closeModal(els.receiptModal);
+      switchTab('products');
+    });
+
+    // Reset Demo Data modal
+    els.resetDemoBtn.addEventListener('click', () => openModal(els.resetModal));
+    els.cancelResetBtn.addEventListener('click', () => closeModal(els.resetModal));
+    els.confirmResetBtn.addEventListener('click', performResetDemoData);
+
+    // Backdrop click closes modals
+    [els.receiptModal, els.resetModal].forEach((modal) => {
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal(modal);
+      });
+    });
+
+    // Escape key closes modals
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (!els.receiptModal.hidden) closeModal(els.receiptModal);
+      if (!els.resetModal.hidden) closeModal(els.resetModal);
+    });
+  }
+
+  function updateShopCardQtyUI(productId) {
+    const prod = getProductById(productId);
+    if (!prod) return;
+    const qty = shopQuantities[productId] || 1;
+    const input = els.productGrid.querySelector(`[data-shop-qty="${productId}"]`);
+    const preview = els.productGrid.querySelector(`[data-qty-preview="${productId}"]`);
+    if (input) input.value = String(qty);
+    if (preview) {
+      preview.textContent =
+        qty > 1 ? `Total: ${formatPHP(prod.dailyEarning * qty)}/day` : 'Rate: 25%/day flat';
+    }
+  }
+
+  /* ==================== INIT ==================== */
+  function init() {
+    initTheme();
+    capturePendingRefFromUrl();
+    bindEvents();
+    if (getPendingRefCode() && !getCurrentUser()) {
+      setAuthMode('register');
+    } else {
+      syncPendingReferralUI();
+    }
+    updateAuthUI();
+  }
+
+  init();
+})();
