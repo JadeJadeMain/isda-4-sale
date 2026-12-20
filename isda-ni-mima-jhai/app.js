@@ -478,14 +478,8 @@
     cartTotalPrice: document.getElementById('cartTotalPrice'),
     cartCombinedDaily: document.getElementById('cartCombinedDaily'),
     checkoutForm: document.getElementById('checkoutForm'),
-    checkoutName: document.getElementById('checkoutName'),
-    checkoutContact: document.getElementById('checkoutContact'),
-    checkoutWalletAvail: document.getElementById('checkoutWalletAvail'),
     checkoutAmountDue: document.getElementById('checkoutAmountDue'),
     checkoutEstDaily: document.getElementById('checkoutEstDaily'),
-    errorCheckoutName: document.getElementById('errorCheckoutName'),
-    errorCheckoutContact: document.getElementById('errorCheckoutContact'),
-    errorCheckoutPayment: document.getElementById('errorCheckoutPayment'),
 
     // Dashboard
     simulateDayBtn: document.getElementById('simulateDayBtn'),
@@ -938,7 +932,8 @@
     }
     if (options.focusCheckout && state.cart.length > 0) {
       setTimeout(() => {
-        els.checkoutName.focus({ preventScroll: false });
+        const submitBtn = document.getElementById('placeOrderBtn');
+        if (submitBtn) submitBtn.focus({ preventScroll: false });
       }, 120);
     }
   }
@@ -1111,7 +1106,6 @@
     els.cartItemCount.textContent = String(cartSum.totalItems);
     els.cartTotalPrice.textContent = formatPHP(cartSum.totalPrice);
     els.cartCombinedDaily.textContent = `${formatPHP(cartSum.combinedDaily)}/day`;
-    els.checkoutWalletAvail.textContent = formatPHP(state.walletBalance);
     els.checkoutAmountDue.textContent = formatPHP(cartSum.totalPrice);
     els.checkoutEstDaily.textContent = `+${formatPHP(cartSum.combinedDaily)}/day`;
 
@@ -1442,11 +1436,7 @@
 
   /* ==================== CHECKOUT & RECEIPT ==================== */
   function clearCheckoutErrors() {
-    els.errorCheckoutName.textContent = '';
-    els.errorCheckoutContact.textContent = '';
-    els.errorCheckoutPayment.textContent = '';
-    els.checkoutName.classList.remove('is-invalid');
-    els.checkoutContact.classList.remove('is-invalid');
+    // Delivery inputs removed — no validation errors to clear
   }
 
   function handleCheckoutSubmit(event) {
@@ -1458,46 +1448,14 @@
       return;
     }
 
-    const fullName = els.checkoutName.value.trim();
-    const contactRaw = els.checkoutContact.value.trim();
-    const paymentRadio = els.checkoutForm.querySelector('input[name="paymentMethod"]:checked');
-    const paymentMethod = paymentRadio ? paymentRadio.value : 'GCash';
     const cartSum = getCartSummary();
-
-    let hasError = false;
-
-    if (fullName.length < 2) {
-      els.errorCheckoutName.textContent = 'Please enter your full name (at least 2 characters).';
-      els.checkoutName.classList.add('is-invalid');
-      hasError = true;
-    }
-
-    if (!isValidPhMobile(contactRaw)) {
-      els.errorCheckoutContact.textContent =
-        'Enter a valid PH mobile number (e.g., 0917 123 4567 or +639171234567).';
-      els.checkoutContact.classList.add('is-invalid');
-      hasError = true;
-    }
-
-    if (paymentMethod === 'Wallet Balance' && state.walletBalance < cartSum.totalPrice) {
-      const shortage = roundMoney(cartSum.totalPrice - state.walletBalance);
-      els.errorCheckoutPayment.textContent = `Insufficient wallet balance. You need ${formatPHP(shortage)} more, or choose GCash / Cash on Delivery.`;
-      hasError = true;
-    }
-
-    if (hasError) {
-      showToast('Check Checkout Form', 'Please fix the highlighted fields to place your order.', 'error');
-      return;
-    }
-
     const nowIso = new Date().toISOString();
     const orderId = `IMJ-${state.nextOrderNumber++}`;
-    const displayContact = formatDisplayMobile(contactRaw);
+    const currentUser = getCurrentUser();
+    const customerName = currentUser ? currentUser.displayName : 'Wallet User';
 
-    // Deduct if paid via Wallet Balance
-    if (paymentMethod === 'Wallet Balance') {
-      state.walletBalance = roundMoney(state.walletBalance - cartSum.totalPrice);
-    }
+    // Automatically credit purchase amount to user's wallet
+    state.walletBalance = roundMoney(state.walletBalance + cartSum.totalPrice);
 
     // Build order items & activate products immediately
     const orderItems = [];
@@ -1534,9 +1492,8 @@
 
     const orderRecord = {
       orderId,
-      customerName: fullName,
-      contactNumber: displayContact,
-      paymentMethod,
+      customerName,
+      paymentMethod: 'Auto-Credited to Wallet',
       items: orderItems,
       totalPrice: cartSum.totalPrice,
       combinedDaily: cartSum.combinedDaily,
@@ -1552,9 +1509,9 @@
       type: 'purchase',
       refId: orderId,
       title: `Order Placed (${orderItems.reduce((s, i) => s + i.qty, 0)} unit${orderItems.reduce((s, i) => s + i.qty, 0) === 1 ? '' : 's'})`,
-      subtitle: `${itemSummary} • Paid via ${paymentMethod}`,
+      subtitle: `${itemSummary} • Credited to Wallet`,
       amount: cartSum.totalPrice,
-      balanceImpact: paymentMethod === 'Wallet Balance' ? 'debit' : 'external',
+      balanceImpact: 'credit',
       timestamp: nowIso
     });
 
@@ -1614,7 +1571,7 @@
     showReceiptModal(orderRecord);
     showToast(
       `Order ${orderId} Placed!`,
-      `${formatPHP(orderRecord.totalPrice)} confirmed. Earning ${formatPHP(orderRecord.combinedDaily)}/day.`,
+      `${formatPHP(orderRecord.totalPrice)} credited to your wallet. Earning ${formatPHP(orderRecord.combinedDaily)}/day.`,
       'success',
       4500
     );
@@ -1646,15 +1603,11 @@
           <span class="receipt-meta-val">${escapeHtml(formatDateTime(order.createdAt))}</span>
         </div>
         <div class="receipt-meta-item">
-          <span class="receipt-meta-lbl">Customer</span>
+          <span class="receipt-meta-lbl">Account</span>
           <span class="receipt-meta-val">${escapeHtml(order.customerName)}</span>
         </div>
         <div class="receipt-meta-item">
-          <span class="receipt-meta-lbl">Contact</span>
-          <span class="receipt-meta-val tabular">${escapeHtml(order.contactNumber)}</span>
-        </div>
-        <div class="receipt-meta-item">
-          <span class="receipt-meta-lbl">Payment Method</span>
+          <span class="receipt-meta-lbl">Wallet Credit</span>
           <span class="receipt-meta-val">${escapeHtml(order.paymentMethod)}</span>
         </div>
         <div class="receipt-meta-item">
@@ -1669,8 +1622,8 @@
 
       <div class="receipt-totals">
         <div class="receipt-total-row is-grand">
-          <span>Total Paid</span>
-          <span class="tabular">${formatPHP(order.totalPrice)}</span>
+          <span>Credited to Wallet</span>
+          <span class="tabular">+${formatPHP(order.totalPrice)}</span>
         </div>
         <div class="receipt-total-row is-earn">
           <span>Combined Daily Earnings</span>

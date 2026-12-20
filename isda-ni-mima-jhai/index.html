@@ -375,71 +375,18 @@
         <!-- Right Column: Checkout Form -->
         <div class="card checkout-card">
           <div class="card-header">
-            <h2 class="card-title">Checkout Details</h2>
-            <span class="chip chip-teal">Instant Activation</span>
+            <h2 class="card-title">Checkout Summary</h2>
+            <span class="chip chip-teal">Instant Wallet Credit</span>
           </div>
 
           <form id="checkoutForm" novalidate>
-            <div class="form-group">
-              <label for="checkoutName">Full Name <span class="req">*</span></label>
-              <input
-                type="text"
-                id="checkoutName"
-                name="fullName"
-                class="form-control"
-                placeholder="e.g., Juan Dela Cruz"
-                autocomplete="name"
-                required
-              />
-              <span class="field-error" id="errorCheckoutName" role="alert"></span>
-            </div>
-
-            <div class="form-group">
-              <label for="checkoutContact">Contact Number <span class="req">*</span></label>
-              <input
-                type="tel"
-                id="checkoutContact"
-                name="contactNumber"
-                class="form-control"
-                placeholder="e.g., 0917 123 4567"
-                autocomplete="tel"
-                required
-              />
-              <span class="field-hint">Philippine mobile format (09XXXXXXXXX or +639XXXXXXXXX)</span>
-              <span class="field-error" id="errorCheckoutContact" role="alert"></span>
-            </div>
-
-            <fieldset class="form-group">
-              <legend class="form-label">Payment Method <span class="req">*</span></legend>
-              <div class="payment-options">
-                <label class="payment-option">
-                  <input type="radio" name="paymentMethod" value="GCash" checked />
-                  <span class="payment-card">
-                    <span class="payment-title">GCash</span>
-                    <span class="payment-desc">Mock instant e-wallet</span>
-                  </span>
-                </label>
-                <label class="payment-option">
-                  <input type="radio" name="paymentMethod" value="Cash on Delivery" />
-                  <span class="payment-card">
-                    <span class="payment-title">Cash on Delivery</span>
-                    <span class="payment-desc">Pay upon catch arrival</span>
-                  </span>
-                </label>
-                <label class="payment-option">
-                  <input type="radio" name="paymentMethod" value="Wallet Balance" />
-                  <span class="payment-card">
-                    <span class="payment-title">Wallet Balance</span>
-                    <span class="payment-desc tabular">Available: <span id="checkoutWalletAvail">₱0.00</span></span>
-                  </span>
-                </label>
-              </div>
-              <span class="field-error" id="errorCheckoutPayment" role="alert"></span>
-            </fieldset>
+            <p class="field-hint" style="margin-bottom: 1rem;">
+              Confirm your order below. The purchase amount will be automatically credited to your wallet and your seafood packs will activate immediately.
+            </p>
 
             <div class="checkout-summary-strip">
               <div>
-                <span class="mini-lbl">Amount Due</span>
+                <span class="mini-lbl">Credited to Wallet</span>
                 <div class="summary-due tabular" id="checkoutAmountDue">₱0.00</div>
               </div>
               <div class="text-right">
@@ -449,7 +396,7 @@
             </div>
 
             <button type="submit" class="btn btn-primary btn-block btn-lg" id="placeOrderBtn">
-              Place Order &amp; Activate
+              Buy Now &amp; Credit Wallet
             </button>
           </form>
         </div>
