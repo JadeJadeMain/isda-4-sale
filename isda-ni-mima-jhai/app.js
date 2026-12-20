@@ -1075,7 +1075,7 @@
     (targetState.transactions || []).forEach((tx) => {
       if (tx.type === 'cashin') totalCashin += tx.amount;
       if (tx.type === 'earning') totalEarned += tx.amount;
-      if (tx.type === 'withdrawal' && tx.status !== 'rejected') totalWithdrawn += tx.amount;
+      if (tx.type === 'withdrawal' && (tx.status || 'approved') === 'approved') totalWithdrawn += tx.amount;
       if (tx.type === 'purchase') totalPurchases += tx.amount;
     });
 
@@ -1400,8 +1400,8 @@
 
     const statusMeta = {
       pending: { label: 'Pending', chip: 'chip-amber' },
-      approved: { label: 'Approved', chip: 'chip-green' },
-      rejected: { label: 'Rejected', chip: 'chip-danger' }
+      approved: { label: 'Approved • Granted', chip: 'chip-green' },
+      rejected: { label: 'Rejected • Refunded', chip: 'chip-danger' }
     };
 
     els.txTableBody.innerHTML = ordered
@@ -1486,6 +1486,7 @@
 
   function renderAdmin() {
     if (!isCurrentUserAdmin()) return;
+    users = loadUsers();
 
     const requests = getAllWithdrawalRequests();
     const pendingReqs = requests.filter((r) => r.status === 'pending');
@@ -1525,8 +1526,8 @@
 
     const statusMeta = {
       pending: { label: 'Pending', chip: 'chip-amber' },
-      approved: { label: 'Approved', chip: 'chip-green' },
-      rejected: { label: 'Rejected', chip: 'chip-danger' }
+      approved: { label: 'Approved • Granted', chip: 'chip-green' },
+      rejected: { label: 'Rejected • Refunded', chip: 'chip-danger' }
     };
 
     if (isEmpty) {
@@ -1545,7 +1546,7 @@
                   <button type="button" class="btn btn-danger-outline btn-xs" data-admin-reject="${actionKey}">Reject</button>
                 </div>
               `
-              : `<span class="tx-date">${item.tx.reviewedAt ? escapeHtml(formatDateTime(item.tx.reviewedAt)) : 'Reviewed'}</span>`;
+              : `<span class="tx-date">${item.tx.payoutRef ? `<strong>${escapeHtml(item.tx.payoutRef)}</strong><br>` : ''}${item.tx.reviewedAt ? escapeHtml(formatDateTime(item.tx.reviewedAt)) : 'Reviewed'}</span>`;
 
           return `
             <tr>
@@ -1578,7 +1579,7 @@
             </td>
             <td><span class="chip ${roleChip}">${u.role === 'admin' ? 'Admin' : 'User'}</span></td>
             <td class="text-right tabular"><strong>${formatPHP(uState.walletBalance)}</strong></td>
-            <td class="text-right tabular is-pos">${formatPHP(uTotals.totalCashin)}</td>
+            <td class="text-right"><span class="tx-amt tabular is-pos">${formatPHP(uTotals.totalCashin)}</span></td>
             <td class="text-right tabular">${formatPHP(uTotals.totalWithdrawn)}</td>
           </tr>
         `;
@@ -2049,6 +2050,7 @@
   /* ==================== ADMIN WITHDRAWAL CONTROL ==================== */
   function handleAdminWithdrawalAction(action, key) {
     if (!isCurrentUserAdmin() || !key) return;
+    users = loadUsers();
     const sepIdx = key.indexOf('|');
     if (sepIdx === -1) return;
     const targetUsername = key.slice(0, sepIdx);
@@ -2068,14 +2070,18 @@
     const gcashLabel = tx.gcashNumber || 'GCash';
 
     if (action === 'approve') {
+      const payoutRef = `PAY-${tx.refId}`;
       tx.status = 'approved';
+      tx.payoutGranted = true;
+      tx.payoutRef = payoutRef;
       tx.reviewedAt = nowIso;
       tx.reviewedBy = adminUser ? adminUser.username : 'admin';
-      tx.subtitle = `To ${gcashLabel} • Approved by Admin`;
+      tx.subtitle = `To ${gcashLabel} • Payout Granted (${payoutRef})`;
       showToast(
-        'Withdrawal Approved',
-        `${tx.refId} (${formatPHP(tx.amount)} for @${targetUser.username}) approved.`,
-        'success'
+        'Withdrawal Approved & Granted',
+        `${formatPHP(tx.amount)} payout granted to ${gcashLabel} for @${targetUser.username} (${payoutRef}).`,
+        'success',
+        4500
       );
     } else if (action === 'reject') {
       tx.status = 'rejected';
@@ -2127,10 +2133,13 @@
   }
 
   function performResetDemoData() {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore storage errors
+    const activeUser = getCurrentUser();
+    if (!activeUser || activeUser.username === DEFAULT_CREDENTIALS.username) {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
     }
     state = createDefaultState();
     Object.keys(shopQuantities).forEach((k) => {
@@ -2309,7 +2318,13 @@
       if (val === 'max') {
         els.withdrawAmount.value = state.walletBalance > 0 ? state.walletBalance.toFixed(2) : '';
         if (state.walletBalance <= 0) {
-          showToast('Empty Wallet', 'Simulate a day first to earn balance for withdrawal.', 'info');
+          showToast('Empty Wallet', 'Top up or simulate a day first to withdraw funds.', 'info');
+        } else if (state.walletBalance < WITHDRAW_MIN) {
+          showToast(
+            'Below Minimum Withdrawal',
+            `Your balance (${formatPHP(state.walletBalance)}) is below the ${formatPHP(WITHDRAW_MIN)} minimum.`,
+            'warning'
+          );
         }
       } else {
         els.withdrawAmount.value = Number(val).toFixed(2);
@@ -2385,6 +2400,17 @@
       if (e.key !== 'Escape') return;
       if (!els.receiptModal.hidden) closeModal(els.receiptModal);
       if (!els.resetModal.hidden) closeModal(els.resetModal);
+    });
+
+    // Keep user & admin views synced across browser tabs
+    window.addEventListener('storage', (e) => {
+      if (e.key !== USERS_KEY) return;
+      users = loadUsers();
+      const activeUser = getCurrentUser();
+      if (activeUser) {
+        state = normalizeState(activeUser.state);
+        renderAll();
+      }
     });
   }
 

@@ -686,7 +686,7 @@
         <div class="card-header tx-header">
           <div>
             <h2 class="card-title">Transaction History</h2>
-            <p class="card-subtitle">Chronological log of Cash-Ins, Purchases, Daily Earnings, and Withdrawals.</p>
+            <p class="card-subtitle">Chronological log of Cash-Ins, Purchases, Daily Earnings, Withdrawals, and Refunds.</p>
           </div>
           <div class="tx-controls">
             <div class="filter-pills" role="group" aria-label="Filter transactions">
@@ -696,6 +696,7 @@
               <button type="button" class="filter-pill" data-tx-filter="earning">Daily Earnings</button>
               <button type="button" class="filter-pill" data-tx-filter="referral">Referral Commission</button>
               <button type="button" class="filter-pill" data-tx-filter="withdrawal">Withdrawals</button>
+              <button type="button" class="filter-pill" data-tx-filter="refund">Refunds</button>
             </div>
             <button type="button" class="btn btn-outline btn-xs" id="txSortToggleBtn" title="Toggle chronological order">
               Order: <span id="txSortLabel">Newest</span>
@@ -898,7 +899,7 @@
         <div class="card-header tx-header">
           <div>
             <h2 class="card-title">Withdrawal Requests Control</h2>
-            <p class="card-subtitle">Approve payouts or reject requests (rejected requests automatically refund the user's wallet).</p>
+            <p class="card-subtitle">Click <strong>Approve</strong> to automatically grant &amp; release the GCash payout, or <strong>Reject</strong> to decline and refund the user's wallet.</p>
           </div>
           <div class="tx-controls">
             <div class="filter-pills" role="group" aria-label="Filter withdrawal requests">
