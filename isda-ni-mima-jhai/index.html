@@ -174,8 +174,8 @@
 
       <div class="demo-creds-box">
         <div class="demo-creds-head">
-          <span class="chip chip-teal">Demo Credentials</span>
-          <button type="button" class="btn-link" id="fillDemoCredsBtn">Fill Demo Credentials</button>
+          <span class="chip chip-teal">Demo User</span>
+          <button type="button" class="btn-link" id="fillDemoCredsBtn">Fill User Credentials</button>
         </div>
         <div class="demo-creds-grid">
           <div class="demo-cred-item">
@@ -185,6 +185,21 @@
           <div class="demo-cred-item">
             <span class="demo-cred-lbl">Password</span>
             <code class="demo-cred-val">isda2026</code>
+          </div>
+        </div>
+        <div class="demo-creds-divider"></div>
+        <div class="demo-creds-head">
+          <span class="chip chip-accent">Demo Admin</span>
+          <button type="button" class="btn-link" id="fillAdminCredsBtn">Fill Admin Credentials</button>
+        </div>
+        <div class="demo-creds-grid">
+          <div class="demo-cred-item">
+            <span class="demo-cred-lbl">Username</span>
+            <code class="demo-cred-val">admin</code>
+          </div>
+          <div class="demo-cred-item">
+            <span class="demo-cred-lbl">Password</span>
+            <code class="demo-cred-val">admin2026</code>
           </div>
         </div>
       </div>
@@ -236,6 +251,11 @@
         <button type="button" class="nav-tab" data-tab="refer">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
           <span>Refer &amp; Earn</span>
+        </button>
+        <button type="button" class="nav-tab" data-tab="admin" id="navAdminTab" hidden>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Admin</span>
+          <span class="nav-badge" id="navAdminBadge" hidden>0</span>
         </button>
       </nav>
 
@@ -501,28 +521,108 @@
         </button>
       </div>
 
-      <div class="wallet-top-grid">
-        <!-- Balance Showcase Card -->
-        <div class="wallet-hero-card">
-          <div class="wallet-hero-top">
-            <span class="wallet-hero-label">Available Wallet Balance</span>
-            <span class="chip chip-glass">PHP Mock Wallet</span>
+      <!-- Balance Showcase Card -->
+      <div class="wallet-hero-card">
+        <div class="wallet-hero-top">
+          <span class="wallet-hero-label">Available Wallet Balance</span>
+          <span class="chip chip-glass">PHP Mock Wallet</span>
+        </div>
+        <div class="wallet-hero-amount tabular" id="walletHeroBalance">₱0.00</div>
+        <div class="wallet-stats-row">
+          <div class="wallet-stat">
+            <span class="wallet-stat-lbl">Total Cash-In</span>
+            <strong class="tabular" id="walletTotalCashin">₱0.00</strong>
           </div>
-          <div class="wallet-hero-amount tabular" id="walletHeroBalance">₱0.00</div>
-          <div class="wallet-stats-row">
-            <div class="wallet-stat">
-              <span class="wallet-stat-lbl">Total Earnings</span>
-              <strong class="tabular" id="walletTotalEarned">₱0.00</strong>
-            </div>
-            <div class="wallet-stat">
-              <span class="wallet-stat-lbl">Total Withdrawn</span>
-              <strong class="tabular" id="walletTotalWithdrawn">₱0.00</strong>
-            </div>
-            <div class="wallet-stat">
-              <span class="wallet-stat-lbl">Total Purchases</span>
-              <strong class="tabular" id="walletTotalPurchases">₱0.00</strong>
-            </div>
+          <div class="wallet-stat">
+            <span class="wallet-stat-lbl">Total Earnings</span>
+            <strong class="tabular" id="walletTotalEarned">₱0.00</strong>
           </div>
+          <div class="wallet-stat">
+            <span class="wallet-stat-lbl">Total Withdrawn</span>
+            <strong class="tabular" id="walletTotalWithdrawn">₱0.00</strong>
+          </div>
+          <div class="wallet-stat">
+            <span class="wallet-stat-lbl">Total Purchases</span>
+            <strong class="tabular" id="walletTotalPurchases">₱0.00</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="wallet-actions-grid">
+        <!-- Cash-In / Top Up Form -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Cash-In / Top Up</h2>
+              <p class="card-subtitle">Top up via GCash or Maya &mdash; ₱300 to ₱5,000 per transaction.</p>
+            </div>
+            <span class="chip chip-green">Instant Credit</span>
+          </div>
+
+          <form id="cashinForm" novalidate>
+            <fieldset class="form-group">
+              <legend class="form-label">Select E-Wallet <span class="req">*</span></legend>
+              <div class="payment-options payment-options-2col">
+                <label class="payment-option">
+                  <input type="radio" name="cashinMethod" value="GCash" checked />
+                  <span class="payment-card">
+                    <span class="payment-title">GCash</span>
+                    <span class="payment-desc">E-Wallet Top-Up</span>
+                  </span>
+                </label>
+                <label class="payment-option">
+                  <input type="radio" name="cashinMethod" value="Maya" />
+                  <span class="payment-card">
+                    <span class="payment-title">Maya</span>
+                    <span class="payment-desc">E-Wallet Top-Up</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="form-group">
+              <label for="cashinAmount">Top-Up Amount (PHP) <span class="req">*</span></label>
+              <div class="input-prefix-wrap">
+                <span class="input-prefix">₱</span>
+                <input
+                  type="number"
+                  id="cashinAmount"
+                  name="cashinAmount"
+                  class="form-control tabular"
+                  placeholder="300.00"
+                  min="300"
+                  max="5000"
+                  step="0.01"
+                  required
+                />
+              </div>
+              <div class="quick-amounts">
+                <button type="button" class="quick-chip" data-cashin-amount="300">₱300</button>
+                <button type="button" class="quick-chip" data-cashin-amount="500">₱500</button>
+                <button type="button" class="quick-chip" data-cashin-amount="1000">₱1,000</button>
+                <button type="button" class="quick-chip" data-cashin-amount="5000">₱5,000</button>
+              </div>
+              <span class="field-hint">Cash-in limit: ₱300.00 minimum &ndash; ₱5,000.00 maximum</span>
+              <span class="field-error" id="errorCashinAmount" role="alert"></span>
+            </div>
+
+            <div class="form-group">
+              <label for="cashinNumber">GCash / Maya Mobile Number <span class="req">*</span></label>
+              <input
+                type="tel"
+                id="cashinNumber"
+                name="cashinNumber"
+                class="form-control"
+                placeholder="e.g., 0917 123 4567"
+                required
+              />
+              <span class="field-error" id="errorCashinNumber" role="alert"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block" id="cashinSubmitBtn">
+              Top Up Wallet
+            </button>
+          </form>
         </div>
 
         <!-- Withdraw to GCash Form -->
@@ -530,9 +630,9 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">Withdraw to GCash</h2>
-              <p class="card-subtitle">Mock payout request &mdash; deducts immediately from Wallet Balance.</p>
+              <p class="card-subtitle">Minimum ₱100.00 &mdash; held until approved by Admin.</p>
             </div>
-            <span class="chip chip-teal">Demo Payout</span>
+            <span class="chip chip-amber">Admin Review</span>
           </div>
 
           <form id="withdrawForm" novalidate>
@@ -545,8 +645,8 @@
                   id="withdrawAmount"
                   name="amount"
                   class="form-control tabular"
-                  placeholder="0.00"
-                  min="1"
+                  placeholder="100.00"
+                  min="100"
                   step="0.01"
                   required
                 />
@@ -557,6 +657,7 @@
                 <button type="button" class="quick-chip" data-quick-amount="1000">₱1,000</button>
                 <button type="button" class="quick-chip" data-quick-amount="max">Max</button>
               </div>
+              <span class="field-hint">Minimum withdrawal: ₱100.00</span>
               <span class="field-error" id="errorWithdrawAmount" role="alert"></span>
             </div>
 
@@ -585,11 +686,12 @@
         <div class="card-header tx-header">
           <div>
             <h2 class="card-title">Transaction History</h2>
-            <p class="card-subtitle">Chronological log of Purchases, Daily Earnings, and Withdrawals.</p>
+            <p class="card-subtitle">Chronological log of Cash-Ins, Purchases, Daily Earnings, and Withdrawals.</p>
           </div>
           <div class="tx-controls">
             <div class="filter-pills" role="group" aria-label="Filter transactions">
               <button type="button" class="filter-pill is-active" data-tx-filter="all">All</button>
+              <button type="button" class="filter-pill" data-tx-filter="cashin">Cash-In</button>
               <button type="button" class="filter-pill" data-tx-filter="purchase">Purchases</button>
               <button type="button" class="filter-pill" data-tx-filter="earning">Daily Earnings</button>
               <button type="button" class="filter-pill" data-tx-filter="referral">Referral Commission</button>
@@ -733,6 +835,142 @@
         </div>
       </div>
     </section>
+
+    <!-- ==================== ADMIN DASHBOARD VIEW ==================== -->
+    <section class="tab-panel" id="view-admin" data-view="admin" aria-labelledby="adminHeading" hidden>
+      <div class="section-bar dashboard-bar">
+        <div>
+          <h1 class="section-title page-heading" id="adminHeading">Admin Dashboard</h1>
+          <p class="section-subtitle">Control user withdrawal requests, inspect wallet balances, and monitor platform cash-ins.</p>
+        </div>
+        <span class="chip chip-amber" id="adminPendingChip">0 Pending</span>
+      </div>
+
+      <!-- 4 Admin KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-primary">
+          <div class="kpi-top">
+            <span class="kpi-label">Pending Withdrawals</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="adminPendingTotal">₱0.00</div>
+          <div class="kpi-foot"><span id="adminPendingCount">0</span> request(s) awaiting review</div>
+        </div>
+
+        <div class="kpi-card kpi-green">
+          <div class="kpi-top">
+            <span class="kpi-label">Approved Payouts</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="adminApprovedTotal">₱0.00</div>
+          <div class="kpi-foot"><span id="adminApprovedCount">0</span> approved payout(s)</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Total User Cash-Ins</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="adminTotalCashin">₱0.00</div>
+          <div class="kpi-foot">Across all registered wallets</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Registered Users</span>
+            <span class="kpi-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+          </div>
+          <div class="kpi-value tabular" id="adminTotalUsers">0</div>
+          <div class="kpi-foot">Active customer accounts</div>
+        </div>
+      </div>
+
+      <!-- Withdrawal Requests Control Card -->
+      <div class="card tx-card">
+        <div class="card-header tx-header">
+          <div>
+            <h2 class="card-title">Withdrawal Requests Control</h2>
+            <p class="card-subtitle">Approve payouts or reject requests (rejected requests automatically refund the user's wallet).</p>
+          </div>
+          <div class="tx-controls">
+            <div class="filter-pills" role="group" aria-label="Filter withdrawal requests">
+              <button type="button" class="filter-pill is-active" data-admin-filter="pending">Pending</button>
+              <button type="button" class="filter-pill" data-admin-filter="approved">Approved</button>
+              <button type="button" class="filter-pill" data-admin-filter="rejected">Rejected</button>
+              <button type="button" class="filter-pill" data-admin-filter="all">All</button>
+            </div>
+            <input
+              type="search"
+              id="adminSearchInput"
+              class="form-control admin-search-input"
+              placeholder="Search user, ref, GCash..."
+              aria-label="Search withdrawal requests"
+            />
+          </div>
+        </div>
+
+        <div id="adminWithdrawEmpty" class="empty-state compact-empty" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
+          <h3>No matching withdrawal requests</h3>
+          <p>When users submit GCash withdrawal requests (min ₱100.00), they will appear here for your approval.</p>
+        </div>
+
+        <div class="tx-table-wrap" id="adminWithdrawTableWrap">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>Ref ID</th>
+                <th>User</th>
+                <th>GCash Number</th>
+                <th>Requested</th>
+                <th>Status</th>
+                <th class="text-right">Amount</th>
+                <th class="text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="adminWithdrawTableBody">
+              <!-- Populated by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- User Accounts Overview Card -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">User Accounts &amp; Wallets</h2>
+            <p class="card-subtitle">Live snapshot of user wallet balances, cash-ins, and withdrawal activity.</p>
+          </div>
+        </div>
+        <div class="tx-table-wrap">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Role</th>
+                <th class="text-right">Wallet Balance</th>
+                <th class="text-right">Total Cash-In</th>
+                <th class="text-right">Total Withdrawn</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody">
+              <!-- Populated by app.js -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- Footer -->
@@ -770,6 +1008,13 @@
     <button type="button" class="mobile-tab" data-tab="refer">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
       <span>Refer</span>
+    </button>
+    <button type="button" class="mobile-tab" data-tab="admin" id="mobileAdminTab" hidden>
+      <span class="mobile-icon-wrap">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="mobile-badge" id="mobileAdminBadge" hidden>0</span>
+      </span>
+      <span>Admin</span>
     </button>
   </nav>
   </div><!-- /#appShell -->

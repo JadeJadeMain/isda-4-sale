@@ -13,13 +13,25 @@
   const PENDING_REF_KEY = 'imj_pending_ref_v1';
   const DAILY_RATE = 0.25; // Flat 25% daily earnings rate
   const REFERRAL_COMMISSION_RATE = 0.10; // 10% referral commission rate
+  const CASHIN_MIN = 300;
+  const CASHIN_MAX = 5000;
+  const WITHDRAW_MIN = 100;
 
   // Default Demo Login Credentials (client-side prototype only)
   const DEFAULT_CREDENTIALS = {
     username: 'mimajhai',
     password: 'isda2026',
     displayName: 'Mima Jhai',
-    referralCode: 'IMJ-F8T7HW'
+    referralCode: 'IMJ-F8T7HW',
+    role: 'user'
+  };
+
+  const DEFAULT_ADMIN_CREDENTIALS = {
+    username: 'admin',
+    password: 'admin2026',
+    displayName: 'Mima Admin',
+    referralCode: 'IMJ-ADMIN1',
+    role: 'admin'
   };
 
   // Exact Product Catalog per specification
@@ -167,9 +179,10 @@
       totalDaysSimulated: 0,
       nextOrderNumber: 1001,
       nextWithdrawNumber: 2001,
+      nextCashinNumber: 3001,
       activeProducts: [], // [{ lotId, orderId, productId, name, image, unitPrice, dailyEarning, qty, purchasedAt, daysCredited, accumulatedEarnings }]
       orders: [], // [{ orderId, customerName, contactNumber, paymentMethod, items, totalPrice, combinedDaily, createdAt }]
-      transactions: [] // [{ id, type: 'purchase'|'earning'|'withdrawal', refId, title, subtitle, amount, balanceImpact: 'credit'|'debit'|'external', timestamp }]
+      transactions: [] // [{ id, type: 'cashin'|'purchase'|'earning'|'referral'|'withdrawal'|'refund', refId, title, subtitle, amount, balanceImpact: 'credit'|'debit'|'external', status?, timestamp }]
     };
   }
 
@@ -243,11 +256,12 @@
     }
   }
 
-  function createUserRecord({ username, password, displayName, referredBy = null, existingUsers = [], initialState = null }) {
+  function createUserRecord({ username, password, displayName, referredBy = null, role = 'user', existingUsers = [], initialState = null }) {
     return {
       username: username.trim().toLowerCase(),
       displayName: displayName.trim(),
       password,
+      role: role === 'admin' ? 'admin' : 'user',
       referralCode: generateReferralCode(existingUsers),
       referredBy: referredBy ? normalizeRefCode(referredBy) : null,
       invitedUsers: [], // [{ username, displayName, joinedAt, totalPurchases, totalCommissionEarned }]
@@ -298,6 +312,7 @@
         username: DEFAULT_CREDENTIALS.username,
         password: DEFAULT_CREDENTIALS.password,
         displayName: DEFAULT_CREDENTIALS.displayName,
+        role: DEFAULT_CREDENTIALS.role,
         existingUsers: users,
         initialState: legacyState
       });
@@ -309,9 +324,33 @@
       saveUsers(users);
     }
 
-    // Ensure every user has referral fields
+    // Ensure default demo admin account exists
+    let adminUser = users.find(
+      (u) => u.username.toLowerCase() === DEFAULT_ADMIN_CREDENTIALS.username.toLowerCase()
+    );
+    if (!adminUser) {
+      adminUser = createUserRecord({
+        username: DEFAULT_ADMIN_CREDENTIALS.username,
+        password: DEFAULT_ADMIN_CREDENTIALS.password,
+        displayName: DEFAULT_ADMIN_CREDENTIALS.displayName,
+        role: DEFAULT_ADMIN_CREDENTIALS.role,
+        existingUsers: users
+      });
+      adminUser.referralCode = DEFAULT_ADMIN_CREDENTIALS.referralCode;
+      users.push(adminUser);
+      saveUsers(users);
+    } else if (adminUser.role !== 'admin') {
+      adminUser.role = 'admin';
+      saveUsers(users);
+    }
+
+    // Ensure every user has referral & role fields
     let changed = false;
     users.forEach((u) => {
+      if (!u.role) {
+        u.role = u.username.toLowerCase() === DEFAULT_ADMIN_CREDENTIALS.username ? 'admin' : 'user';
+        changed = true;
+      }
       if (!u.referralCode) {
         u.referralCode = generateReferralCode(users);
         changed = true;
@@ -357,6 +396,11 @@
     return getUserByUsername(session.username);
   }
 
+  function isCurrentUserAdmin() {
+    const user = getCurrentUser();
+    return Boolean(user && user.role === 'admin');
+  }
+
   // Safe localStorage Load/Save (scoped to currently signed-in user)
   function loadState() {
     const user = getCurrentUser();
@@ -400,6 +444,8 @@
   let authMode = 'login';
   let txFilter = 'all';
   let txSortNewest = true;
+  let adminFilter = 'pending';
+  let adminSearchQuery = '';
   const shopQuantities = Object.fromEntries(PRODUCTS.map((p) => [p.id, 1]));
 
   // DOM Cache
@@ -418,6 +464,7 @@
     loginRemember: document.getElementById('loginRemember'),
     togglePasswordBtn: document.getElementById('togglePasswordBtn'),
     fillDemoCredsBtn: document.getElementById('fillDemoCredsBtn'),
+    fillAdminCredsBtn: document.getElementById('fillAdminCredsBtn'),
     errorLoginUsername: document.getElementById('errorLoginUsername'),
     errorLoginPassword: document.getElementById('errorLoginPassword'),
     registerForm: document.getElementById('registerForm'),
@@ -451,8 +498,12 @@
     headerWalletBalance: document.getElementById('headerWalletBalance'),
     navCartBadge: document.getElementById('navCartBadge'),
     navProductsBadge: document.getElementById('navProductsBadge'),
+    navAdminTab: document.getElementById('navAdminTab'),
+    navAdminBadge: document.getElementById('navAdminBadge'),
     mobileCartBadge: document.getElementById('mobileCartBadge'),
     mobileProductsBadge: document.getElementById('mobileProductsBadge'),
+    mobileAdminTab: document.getElementById('mobileAdminTab'),
+    mobileAdminBadge: document.getElementById('mobileAdminBadge'),
     allNavTabs: document.querySelectorAll('[data-tab]'),
     allTabPanels: document.querySelectorAll('[data-view]'),
 
@@ -497,9 +548,15 @@
     // Wallet
     resetDemoBtn: document.getElementById('resetDemoBtn'),
     walletHeroBalance: document.getElementById('walletHeroBalance'),
+    walletTotalCashin: document.getElementById('walletTotalCashin'),
     walletTotalEarned: document.getElementById('walletTotalEarned'),
     walletTotalWithdrawn: document.getElementById('walletTotalWithdrawn'),
     walletTotalPurchases: document.getElementById('walletTotalPurchases'),
+    cashinForm: document.getElementById('cashinForm'),
+    cashinAmount: document.getElementById('cashinAmount'),
+    cashinNumber: document.getElementById('cashinNumber'),
+    errorCashinAmount: document.getElementById('errorCashinAmount'),
+    errorCashinNumber: document.getElementById('errorCashinNumber'),
     withdrawForm: document.getElementById('withdrawForm'),
     withdrawAmount: document.getElementById('withdrawAmount'),
     withdrawGcash: document.getElementById('withdrawGcash'),
@@ -511,6 +568,21 @@
     txTableWrap: document.getElementById('txTableWrap'),
     txTableBody: document.getElementById('txTableBody'),
     txFilterBtns: document.querySelectorAll('[data-tx-filter]'),
+
+    // Admin
+    adminPendingChip: document.getElementById('adminPendingChip'),
+    adminPendingTotal: document.getElementById('adminPendingTotal'),
+    adminPendingCount: document.getElementById('adminPendingCount'),
+    adminApprovedTotal: document.getElementById('adminApprovedTotal'),
+    adminApprovedCount: document.getElementById('adminApprovedCount'),
+    adminTotalCashin: document.getElementById('adminTotalCashin'),
+    adminTotalUsers: document.getElementById('adminTotalUsers'),
+    adminSearchInput: document.getElementById('adminSearchInput'),
+    adminWithdrawEmpty: document.getElementById('adminWithdrawEmpty'),
+    adminWithdrawTableWrap: document.getElementById('adminWithdrawTableWrap'),
+    adminWithdrawTableBody: document.getElementById('adminWithdrawTableBody'),
+    adminUsersTableBody: document.getElementById('adminUsersTableBody'),
+    adminFilterBtns: document.querySelectorAll('[data-admin-filter]'),
 
     // Modals
     receiptModal: document.getElementById('receiptModal'),
@@ -635,13 +707,21 @@
   function updateAuthUI() {
     const user = getCurrentUser();
     const isLoggedIn = Boolean(user);
+    const isAdmin = Boolean(user && user.role === 'admin');
 
     els.loginScreen.hidden = isLoggedIn;
     els.appShell.hidden = !isLoggedIn;
     document.body.classList.toggle('is-logged-out', !isLoggedIn);
+    document.body.classList.toggle('is-admin', isAdmin);
+
+    if (els.navAdminTab) els.navAdminTab.hidden = !isAdmin;
+    if (els.mobileAdminTab) els.mobileAdminTab.hidden = !isAdmin;
 
     if (isLoggedIn) {
       state = normalizeState(user.state);
+      if (!isAdmin && activeTab === 'admin') {
+        activeTab = 'shop';
+      }
       els.logoutBtn.setAttribute(
         'title',
         `Sign out (${user.displayName || user.username})`
@@ -747,11 +827,14 @@
 
     els.loginForm.reset();
     els.loginRemember.checked = true;
-    switchTab('shop', { skipScroll: true });
+    const landingTab = matchedUser.role === 'admin' ? 'admin' : 'shop';
     updateAuthUI();
+    switchTab(landingTab, { skipScroll: true });
     showToast(
       `Welcome, ${matchedUser.displayName}!`,
-      'Signed in to the Isda ni Mima Jhai demo dashboard.',
+      matchedUser.role === 'admin'
+        ? 'Signed in with Admin access to control user withdrawals.'
+        : 'Signed in to the Isda ni Mima Jhai demo dashboard.',
       'success'
     );
   }
@@ -909,6 +992,9 @@
 
   /* ==================== NAVIGATION ==================== */
   function switchTab(tabName, options = {}) {
+    if (tabName === 'admin' && !isCurrentUserAdmin()) {
+      tabName = 'shop';
+    }
     activeTab = tabName;
     els.allNavTabs.forEach((btn) => {
       const isMatch = btn.dataset.tab === tabName;
@@ -980,22 +1066,42 @@
     };
   }
 
-  function getWalletTotals() {
+  function getWalletTotals(targetState = state) {
+    let totalCashin = 0;
     let totalEarned = 0;
     let totalWithdrawn = 0;
     let totalPurchases = 0;
 
-    state.transactions.forEach((tx) => {
+    (targetState.transactions || []).forEach((tx) => {
+      if (tx.type === 'cashin') totalCashin += tx.amount;
       if (tx.type === 'earning') totalEarned += tx.amount;
-      if (tx.type === 'withdrawal') totalWithdrawn += tx.amount;
+      if (tx.type === 'withdrawal' && tx.status !== 'rejected') totalWithdrawn += tx.amount;
       if (tx.type === 'purchase') totalPurchases += tx.amount;
     });
 
     return {
+      totalCashin: roundMoney(totalCashin),
       totalEarned: roundMoney(totalEarned),
       totalWithdrawn: roundMoney(totalWithdrawn),
       totalPurchases: roundMoney(totalPurchases)
     };
+  }
+
+  function getAllWithdrawalRequests() {
+    const list = [];
+    users.forEach((u) => {
+      const uState = normalizeState(u.state);
+      uState.transactions.forEach((tx) => {
+        if (tx.type !== 'withdrawal') return;
+        list.push({
+          username: u.username,
+          displayName: u.displayName || u.username,
+          tx,
+          status: tx.status || 'approved'
+        });
+      });
+    });
+    return list.sort((a, b) => new Date(b.tx.timestamp) - new Date(a.tx.timestamp));
   }
 
   /* ==================== RENDERING ==================== */
@@ -1019,6 +1125,15 @@
     setBadge(els.mobileCartBadge, cartSum.totalItems);
     setBadge(els.navProductsBadge, state.activeProducts.length);
     setBadge(els.mobileProductsBadge, state.activeProducts.length);
+
+    if (isCurrentUserAdmin()) {
+      const pendingCount = getAllWithdrawalRequests().filter((r) => r.status === 'pending').length;
+      setBadge(els.navAdminBadge, pendingCount);
+      setBadge(els.mobileAdminBadge, pendingCount);
+    } else {
+      setBadge(els.navAdminBadge, 0);
+      setBadge(els.mobileAdminBadge, 0);
+    }
 
     // Hero mini stats
     els.heroActiveDaily.textContent = `${formatPHP(dashSum.combinedDaily)}/day`;
@@ -1247,6 +1362,7 @@
     const totals = getWalletTotals();
 
     els.walletHeroBalance.textContent = formatPHP(state.walletBalance);
+    els.walletTotalCashin.textContent = formatPHP(totals.totalCashin);
     els.walletTotalEarned.textContent = formatPHP(totals.totalEarned);
     els.walletTotalWithdrawn.textContent = formatPHP(totals.totalWithdrawn);
     els.walletTotalPurchases.textContent = formatPHP(totals.totalPurchases);
@@ -1274,10 +1390,18 @@
     }
 
     const typeMeta = {
+      cashin: { label: 'Cash-In', chip: 'chip-green' },
       purchase: { label: 'Purchase', chip: 'chip-teal' },
       earning: { label: 'Daily Earning', chip: 'chip-green' },
       referral: { label: 'Referral Commission', chip: 'chip-accent' },
-      withdrawal: { label: 'Withdrawal', chip: 'chip-danger' }
+      withdrawal: { label: 'Withdrawal', chip: 'chip-danger' },
+      refund: { label: 'Refund', chip: 'chip-teal' }
+    };
+
+    const statusMeta = {
+      pending: { label: 'Pending', chip: 'chip-amber' },
+      approved: { label: 'Approved', chip: 'chip-green' },
+      rejected: { label: 'Rejected', chip: 'chip-danger' }
     };
 
     els.txTableBody.innerHTML = ordered
@@ -1294,12 +1418,15 @@
           prefix = '-';
         }
 
+        const wStatus = tx.type === 'withdrawal' ? statusMeta[tx.status || 'approved'] : null;
+
         return `
           <tr>
             <td><span class="chip ${meta.chip}">${escapeHtml(meta.label)}</span></td>
             <td><span class="tx-ref">${escapeHtml(tx.refId)}</span></td>
             <td>
               <strong>${escapeHtml(tx.title)}</strong>
+              ${wStatus ? `<span class="chip ${wStatus.chip} tx-status-chip">${escapeHtml(wStatus.label)}</span>` : ''}
               ${tx.subtitle ? `<span class="tx-sub">${escapeHtml(tx.subtitle)}</span>` : ''}
             </td>
             <td class="tx-date">${escapeHtml(formatDateTime(tx.timestamp))}</td>
@@ -1357,6 +1484,108 @@
       .join('');
   }
 
+  function renderAdmin() {
+    if (!isCurrentUserAdmin()) return;
+
+    const requests = getAllWithdrawalRequests();
+    const pendingReqs = requests.filter((r) => r.status === 'pending');
+    const approvedReqs = requests.filter((r) => r.status === 'approved');
+    const pendingTotal = roundMoney(pendingReqs.reduce((s, r) => s + (r.tx.amount || 0), 0));
+    const approvedTotal = roundMoney(approvedReqs.reduce((s, r) => s + (r.tx.amount || 0), 0));
+
+    let totalCashinAll = 0;
+    const customerAccounts = users.filter((u) => u.role !== 'admin');
+    users.forEach((u) => {
+      totalCashinAll += getWalletTotals(normalizeState(u.state)).totalCashin;
+    });
+
+    els.adminPendingChip.textContent = `${pendingReqs.length} Pending`;
+    els.adminPendingTotal.textContent = formatPHP(pendingTotal);
+    els.adminPendingCount.textContent = String(pendingReqs.length);
+    els.adminApprovedTotal.textContent = formatPHP(approvedTotal);
+    els.adminApprovedCount.textContent = String(approvedReqs.length);
+    els.adminTotalCashin.textContent = formatPHP(totalCashinAll);
+    els.adminTotalUsers.textContent = String(customerAccounts.length);
+
+    els.adminFilterBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.adminFilter === adminFilter);
+    });
+
+    const query = adminSearchQuery.trim().toLowerCase();
+    const filtered = requests.filter((item) => {
+      if (adminFilter !== 'all' && item.status !== adminFilter) return false;
+      if (!query) return true;
+      const hay = `${item.tx.refId} ${item.username} ${item.displayName} ${item.tx.gcashNumber || ''} ${item.tx.subtitle || ''}`.toLowerCase();
+      return hay.includes(query);
+    });
+
+    const isEmpty = filtered.length === 0;
+    els.adminWithdrawEmpty.hidden = !isEmpty;
+    els.adminWithdrawTableWrap.hidden = isEmpty;
+
+    const statusMeta = {
+      pending: { label: 'Pending', chip: 'chip-amber' },
+      approved: { label: 'Approved', chip: 'chip-green' },
+      rejected: { label: 'Rejected', chip: 'chip-danger' }
+    };
+
+    if (isEmpty) {
+      els.adminWithdrawTableBody.innerHTML = '';
+    } else {
+      els.adminWithdrawTableBody.innerHTML = filtered
+        .map((item) => {
+          const st = statusMeta[item.status] || statusMeta.pending;
+          const gcashDisplay = item.tx.gcashNumber || item.tx.subtitle || '—';
+          const actionKey = `${escapeHtml(item.username)}|${escapeHtml(item.tx.id)}`;
+          const actionHtml =
+            item.status === 'pending'
+              ? `
+                <div class="admin-action-btns">
+                  <button type="button" class="btn btn-primary btn-xs" data-admin-approve="${actionKey}">Approve</button>
+                  <button type="button" class="btn btn-danger-outline btn-xs" data-admin-reject="${actionKey}">Reject</button>
+                </div>
+              `
+              : `<span class="tx-date">${item.tx.reviewedAt ? escapeHtml(formatDateTime(item.tx.reviewedAt)) : 'Reviewed'}</span>`;
+
+          return `
+            <tr>
+              <td><span class="tx-ref">${escapeHtml(item.tx.refId)}</span></td>
+              <td>
+                <strong>${escapeHtml(item.displayName)}</strong>
+                <span class="tx-sub">@${escapeHtml(item.username)}</span>
+              </td>
+              <td class="tabular">${escapeHtml(gcashDisplay)}</td>
+              <td class="tx-date">${escapeHtml(formatDateTime(item.tx.timestamp))}</td>
+              <td><span class="chip ${st.chip}">${escapeHtml(st.label)}</span></td>
+              <td class="text-right"><span class="tx-amt tabular">${formatPHP(item.tx.amount)}</span></td>
+              <td class="text-right">${actionHtml}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    els.adminUsersTableBody.innerHTML = users
+      .map((u) => {
+        const uState = normalizeState(u.state);
+        const uTotals = getWalletTotals(uState);
+        const roleChip = u.role === 'admin' ? 'chip-accent' : 'chip-teal';
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(u.displayName || u.username)}</strong>
+              <span class="tx-sub">@${escapeHtml(u.username)}</span>
+            </td>
+            <td><span class="chip ${roleChip}">${u.role === 'admin' ? 'Admin' : 'User'}</span></td>
+            <td class="text-right tabular"><strong>${formatPHP(uState.walletBalance)}</strong></td>
+            <td class="text-right tabular is-pos">${formatPHP(uTotals.totalCashin)}</td>
+            <td class="text-right tabular">${formatPHP(uTotals.totalWithdrawn)}</td>
+          </tr>
+        `;
+      })
+      .join('');
+  }
+
   function renderAll() {
     renderHeaderAndHero();
     renderShop();
@@ -1364,6 +1593,7 @@
     renderDashboard();
     renderWallet();
     renderReferAndEarn();
+    renderAdmin();
   }
 
   /* ==================== CART ACTIONS ==================== */
@@ -1681,6 +1911,71 @@
     );
   }
 
+  /* ==================== CASH-IN (TOP UP) ==================== */
+  function clearCashinErrors() {
+    els.errorCashinAmount.textContent = '';
+    els.errorCashinNumber.textContent = '';
+    els.cashinAmount.classList.remove('is-invalid');
+    els.cashinNumber.classList.remove('is-invalid');
+  }
+
+  function handleCashinSubmit(event) {
+    event.preventDefault();
+    clearCashinErrors();
+
+    const methodRadio = els.cashinForm.querySelector('input[name="cashinMethod"]:checked');
+    const method = methodRadio ? methodRadio.value : 'GCash';
+    const amountVal = parseFloat(els.cashinAmount.value);
+    const numberRaw = els.cashinNumber.value.trim();
+
+    let hasError = false;
+
+    if (isNaN(amountVal) || roundMoney(amountVal) < CASHIN_MIN || roundMoney(amountVal) > CASHIN_MAX) {
+      els.errorCashinAmount.textContent = `Enter a top-up amount between ${formatPHP(CASHIN_MIN)} and ${formatPHP(CASHIN_MAX)}.`;
+      els.cashinAmount.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (!isValidPhMobile(numberRaw)) {
+      els.errorCashinNumber.textContent = `Enter a valid ${method} mobile number (e.g., 0917 123 4567).`;
+      els.cashinNumber.classList.add('is-invalid');
+      hasError = true;
+    }
+
+    if (hasError) {
+      showToast('Cash-In Validation Failed', 'Please check your top-up amount (₱300–₱5,000) and mobile number.', 'error');
+      return;
+    }
+
+    const amount = roundMoney(amountVal);
+    const refId = `TOP-${state.nextCashinNumber++}`;
+    const displayNum = formatDisplayMobile(numberRaw);
+    const nowIso = new Date().toISOString();
+
+    state.walletBalance = roundMoney(state.walletBalance + amount);
+    state.transactions.push({
+      id: `TX-TOP-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'cashin',
+      refId,
+      title: `Cash-In via ${method}`,
+      subtitle: `From ${displayNum} (${method})`,
+      amount,
+      balanceImpact: 'credit',
+      timestamp: nowIso
+    });
+
+    els.cashinForm.reset();
+    saveState();
+    renderAll();
+
+    showToast(
+      'Wallet Topped Up!',
+      `${formatPHP(amount)} via ${method} credited to your wallet (${refId}).`,
+      'success',
+      4200
+    );
+  }
+
   /* ==================== WITHDRAW TO GCASH ==================== */
   function clearWithdrawErrors() {
     els.errorWithdrawAmount.textContent = '';
@@ -1698,8 +1993,8 @@
 
     let hasError = false;
 
-    if (isNaN(amountVal) || amountVal <= 0) {
-      els.errorWithdrawAmount.textContent = 'Enter a valid withdrawal amount greater than ₱0.00.';
+    if (isNaN(amountVal) || roundMoney(amountVal) < WITHDRAW_MIN) {
+      els.errorWithdrawAmount.textContent = `Minimum withdrawal is ${formatPHP(WITHDRAW_MIN)}.`;
       els.withdrawAmount.classList.add('is-invalid');
       hasError = true;
     } else if (roundMoney(amountVal) > state.walletBalance) {
@@ -1716,7 +2011,7 @@
     }
 
     if (hasError) {
-      showToast('Withdrawal Validation Failed', 'Please check your amount and GCash number.', 'error');
+      showToast('Withdrawal Validation Failed', 'Please check your amount (min ₱100) and GCash number.', 'error');
       return;
     }
 
@@ -1730,8 +2025,10 @@
       id: `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'withdrawal',
       refId,
-      title: 'GCash Withdrawal (Mock)',
-      subtitle: `Sent to ${displayGcash}`,
+      title: 'GCash Withdrawal',
+      subtitle: `To ${displayGcash} • Pending Admin Approval`,
+      gcashNumber: displayGcash,
+      status: 'pending',
       amount,
       balanceImpact: 'debit',
       timestamp: nowIso
@@ -1742,11 +2039,78 @@
     renderAll();
 
     showToast(
-      'Withdrawal Requested',
-      `${formatPHP(amount)} deducted for mock GCash payout to ${displayGcash} (${refId}).`,
-      'success',
+      'Withdrawal Submitted',
+      `${formatPHP(amount)} to ${displayGcash} (${refId}) is now pending Admin approval.`,
+      'info',
       4500
     );
+  }
+
+  /* ==================== ADMIN WITHDRAWAL CONTROL ==================== */
+  function handleAdminWithdrawalAction(action, key) {
+    if (!isCurrentUserAdmin() || !key) return;
+    const sepIdx = key.indexOf('|');
+    if (sepIdx === -1) return;
+    const targetUsername = key.slice(0, sepIdx);
+    const txId = key.slice(sepIdx + 1);
+
+    const targetUser = getUserByUsername(targetUsername);
+    if (!targetUser) return;
+    targetUser.state = normalizeState(targetUser.state);
+
+    const tx = targetUser.state.transactions.find(
+      (item) => item.id === txId && item.type === 'withdrawal'
+    );
+    if (!tx || (tx.status || 'approved') !== 'pending') return;
+
+    const adminUser = getCurrentUser();
+    const nowIso = new Date().toISOString();
+    const gcashLabel = tx.gcashNumber || 'GCash';
+
+    if (action === 'approve') {
+      tx.status = 'approved';
+      tx.reviewedAt = nowIso;
+      tx.reviewedBy = adminUser ? adminUser.username : 'admin';
+      tx.subtitle = `To ${gcashLabel} • Approved by Admin`;
+      showToast(
+        'Withdrawal Approved',
+        `${tx.refId} (${formatPHP(tx.amount)} for @${targetUser.username}) approved.`,
+        'success'
+      );
+    } else if (action === 'reject') {
+      tx.status = 'rejected';
+      tx.reviewedAt = nowIso;
+      tx.reviewedBy = adminUser ? adminUser.username : 'admin';
+      tx.subtitle = `To ${gcashLabel} • Rejected & Refunded`;
+
+      // Refund held amount back to the user's wallet
+      targetUser.state.walletBalance = roundMoney(
+        (targetUser.state.walletBalance || 0) + tx.amount
+      );
+      targetUser.state.transactions.push({
+        id: `TX-RFD-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'refund',
+        refId: `RFD-${tx.refId}`,
+        title: 'Withdrawal Refunded',
+        subtitle: `Rejected request ${tx.refId} returned to wallet`,
+        amount: tx.amount,
+        balanceImpact: 'credit',
+        timestamp: nowIso
+      });
+
+      showToast(
+        'Withdrawal Rejected & Refunded',
+        `${formatPHP(tx.amount)} returned to @${targetUser.username}'s wallet.`,
+        'warning'
+      );
+    }
+
+    if (adminUser && adminUser.username === targetUser.username) {
+      state = normalizeState(targetUser.state);
+    }
+
+    saveUsers(users);
+    renderAll();
   }
 
   /* ==================== MODALS & RESET DEMO DATA ==================== */
@@ -1775,9 +2139,12 @@
     txFilter = 'all';
     txSortNewest = true;
     clearCheckoutErrors();
+    clearCashinErrors();
     clearWithdrawErrors();
     els.checkoutForm.reset();
+    els.cashinForm.reset();
     els.withdrawForm.reset();
+    saveState();
     closeModal(els.resetModal);
     switchTab('shop');
     showToast(
@@ -1807,8 +2174,17 @@
       clearLoginErrors();
       els.loginUsername.value = DEFAULT_CREDENTIALS.username;
       els.loginPassword.value = DEFAULT_CREDENTIALS.password;
-      showToast('Demo Credentials Filled', 'Click Sign In to continue.', 'info', 2500);
+      showToast('Demo User Filled', 'Click Sign In to continue.', 'info', 2500);
     });
+    if (els.fillAdminCredsBtn) {
+      els.fillAdminCredsBtn.addEventListener('click', () => {
+        setAuthMode('login');
+        clearLoginErrors();
+        els.loginUsername.value = DEFAULT_ADMIN_CREDENTIALS.username;
+        els.loginPassword.value = DEFAULT_ADMIN_CREDENTIALS.password;
+        showToast('Demo Admin Filled', 'Click Sign In to access the Admin Dashboard.', 'info', 2500);
+      });
+    }
 
     // Copy Invite Link button
     els.copyInviteLinkBtn.addEventListener('click', async () => {
@@ -1911,6 +2287,19 @@
     // Simulate Next Day (+24h)
     els.simulateDayBtn.addEventListener('click', simulateNextDay);
 
+    // Cash-in form submit & quick preset chips
+    els.cashinForm.addEventListener('submit', handleCashinSubmit);
+    els.cashinForm.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-cashin-amount]');
+      if (!chip) return;
+      const val = Number(chip.dataset.cashinAmount);
+      if (!isNaN(val)) {
+        els.cashinAmount.value = val.toFixed(2);
+        els.errorCashinAmount.textContent = '';
+        els.cashinAmount.classList.remove('is-invalid');
+      }
+    });
+
     // Withdraw form submit & quick chips
     els.withdrawForm.addEventListener('submit', handleWithdrawSubmit);
     els.withdrawForm.addEventListener('click', (e) => {
@@ -1941,6 +2330,33 @@
       txSortNewest = !txSortNewest;
       renderWallet();
     });
+
+    // Admin filters, search & withdrawal actions
+    els.adminFilterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        adminFilter = btn.dataset.adminFilter;
+        renderAdmin();
+      });
+    });
+
+    if (els.adminSearchInput) {
+      els.adminSearchInput.addEventListener('input', () => {
+        adminSearchQuery = els.adminSearchInput.value;
+        renderAdmin();
+      });
+    }
+
+    if (els.adminWithdrawTableBody) {
+      els.adminWithdrawTableBody.addEventListener('click', (e) => {
+        const approveBtn = e.target.closest('[data-admin-approve]');
+        const rejectBtn = e.target.closest('[data-admin-reject]');
+        if (approveBtn) {
+          handleAdminWithdrawalAction('approve', approveBtn.dataset.adminApprove);
+        } else if (rejectBtn) {
+          handleAdminWithdrawalAction('reject', rejectBtn.dataset.adminReject);
+        }
+      });
+    }
 
     // Receipt modal buttons
     els.receiptContinueBtn.addEventListener('click', () => {

@@ -398,6 +398,12 @@ body.is-logged-out {
   gap: 0.6rem;
 }
 
+.demo-creds-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.8rem 0;
+}
+
 .demo-cred-item {
   display: flex;
   flex-direction: column;
@@ -632,6 +638,10 @@ code {
   white-space: nowrap;
   flex-shrink: 0;
   transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.nav-tab[hidden] {
+  display: none;
 }
 
 .nav-tab:hover {
@@ -1186,6 +1196,11 @@ code {
   color: var(--danger);
 }
 
+.chip-amber {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
 .chip-glass {
   background: rgba(255, 255, 255, 0.16);
   color: #ffffff;
@@ -1629,6 +1644,10 @@ code {
   gap: 0.55rem;
 }
 
+.payment-options-2col {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .payment-option {
   position: relative;
   display: block;
@@ -1923,19 +1942,6 @@ code {
 }
 
 /* Wallet View */
-.wallet-top-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
-@media (min-width: 860px) {
-  .wallet-top-grid {
-    grid-template-columns: 1.05fr 0.95fr;
-  }
-}
-
 .wallet-hero-card {
   display: flex;
   flex-direction: column;
@@ -1946,6 +1952,21 @@ code {
   background: var(--wallet-gradient);
   color: #f4fbfb;
   box-shadow: var(--shadow-md);
+  margin-bottom: 1.25rem;
+}
+
+.wallet-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 860px) {
+  .wallet-actions-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .wallet-hero-top {
@@ -1970,10 +1991,16 @@ code {
 
 .wallet-stats-row {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.85rem;
   padding-top: 1rem;
   border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+@media (min-width: 640px) {
+  .wallet-stats-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 .wallet-stat {
@@ -2132,6 +2159,26 @@ code {
   white-space: nowrap;
 }
 
+.tx-status-chip {
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+/* Admin Dashboard */
+.admin-search-input {
+  width: 210px;
+  max-width: 100%;
+  padding: 0.36rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.admin-action-btns {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
 .tx-amt.is-pos {
   color: var(--green);
 }
@@ -2242,6 +2289,10 @@ code {
   padding: 0.42rem 0.25rem calc(0.42rem + env(safe-area-inset-bottom, 0px));
 }
 
+body.is-admin .mobile-nav {
+  grid-template-columns: repeat(6, 1fr);
+}
+
 @media (min-width: 960px) {
   .mobile-nav {
     display: none;
@@ -2260,6 +2311,10 @@ code {
   font-size: 0.68rem;
   font-weight: 700;
   border-radius: var(--radius-sm);
+}
+
+.mobile-tab[hidden] {
+  display: none;
 }
 
 .mobile-tab.is-active {
