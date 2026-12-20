@@ -548,6 +548,68 @@
         </div>
       </div>
 
+      <!-- Default Payout Wallet Card (GCash / Maya, max 2 changes/day) -->
+      <div class="card payout-wallet-card" id="payoutWalletCard">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Default Payout Wallet</h2>
+            <p class="card-subtitle">Used automatically for all withdrawals. You can change your payout wallet up to 2 times per day.</p>
+          </div>
+          <span class="chip chip-teal" id="payoutChangesBadge">Initial setup free</span>
+        </div>
+
+        <div class="payout-wallet-grid">
+          <div class="payout-current-box" id="payoutCurrentBox">
+            <span class="mini-lbl">Saved Default Wallet</span>
+            <div class="payout-current-row" id="payoutCurrentDisplay">
+              <span class="payout-empty-note">Not set yet &mdash; configure GCash or Maya to enable withdrawals.</span>
+            </div>
+            <span class="field-hint" id="payoutUpdatedHint"></span>
+          </div>
+
+          <form id="payoutWalletForm" class="payout-wallet-form" novalidate>
+            <fieldset class="form-group">
+              <legend class="form-label">Payout Provider <span class="req">*</span></legend>
+              <div class="payment-options payment-options-2col">
+                <label class="payment-option">
+                  <input type="radio" name="payoutProvider" value="GCash" checked />
+                  <span class="payment-card">
+                    <span class="payment-title">GCash</span>
+                    <span class="payment-desc">Default Payout</span>
+                  </span>
+                </label>
+                <label class="payment-option">
+                  <input type="radio" name="payoutProvider" value="Maya" />
+                  <span class="payment-card">
+                    <span class="payment-title">Maya</span>
+                    <span class="payment-desc">Default Payout</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="form-group">
+              <label for="payoutWalletNumber">Account Mobile Number <span class="req">*</span></label>
+              <div class="payout-input-row">
+                <input
+                  type="tel"
+                  id="payoutWalletNumber"
+                  name="payoutWalletNumber"
+                  class="form-control"
+                  placeholder="e.g., 0917 123 4567"
+                  required
+                />
+                <button type="submit" class="btn btn-primary" id="payoutWalletSubmitBtn">
+                  Save Payout Wallet
+                </button>
+              </div>
+              <span class="field-hint" id="payoutLimitHint">Initial setup is free. Changes after saving are limited to 2 per day.</span>
+              <span class="field-error" id="errorPayoutWallet" role="alert"></span>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="wallet-actions-grid">
         <!-- Cash-In / Top Up Form -->
         <div class="card">
@@ -625,12 +687,12 @@
           </form>
         </div>
 
-        <!-- Withdraw to GCash Form -->
+        <!-- Withdraw to Default Payout Wallet Form -->
         <div class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Withdraw to GCash</h2>
-              <p class="card-subtitle">Minimum ₱100.00 &mdash; held until approved by Admin.</p>
+              <h2 class="card-title">Withdraw Funds</h2>
+              <p class="card-subtitle">Minimum ₱100.00 &mdash; sent to your default payout wallet after Admin approval.</p>
             </div>
             <span class="chip chip-amber">Admin Review</span>
           </div>
@@ -662,20 +724,15 @@
             </div>
 
             <div class="form-group">
-              <label for="withdrawGcash">GCash Mobile Number <span class="req">*</span></label>
-              <input
-                type="tel"
-                id="withdrawGcash"
-                name="gcashNumber"
-                class="form-control"
-                placeholder="e.g., 0917 123 4567"
-                required
-              />
-              <span class="field-error" id="errorWithdrawGcash" role="alert"></span>
+              <span class="form-label">Sending To (Default Payout Wallet)</span>
+              <div class="withdraw-wallet-preview" id="withdrawWalletPreview">
+                <!-- Populated by app.js -->
+              </div>
+              <span class="field-error" id="errorWithdrawWallet" role="alert"></span>
             </div>
 
             <button type="submit" class="btn btn-primary btn-block" id="withdrawSubmitBtn">
-              Request GCash Withdrawal
+              Request Withdrawal
             </button>
           </form>
         </div>
@@ -912,7 +969,7 @@
               type="search"
               id="adminSearchInput"
               class="form-control admin-search-input"
-              placeholder="Search user, ref, GCash..."
+              placeholder="Search user, ref, wallet..."
               aria-label="Search withdrawal requests"
             />
           </div>
@@ -923,7 +980,7 @@
             <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
           <h3>No matching withdrawal requests</h3>
-          <p>When users submit GCash withdrawal requests (min ₱100.00), they will appear here for your approval.</p>
+          <p>When users submit GCash or Maya withdrawal requests (min ₱100.00), they will appear here for your approval.</p>
         </div>
 
         <div class="tx-table-wrap" id="adminWithdrawTableWrap">
@@ -932,7 +989,7 @@
               <tr>
                 <th>Ref ID</th>
                 <th>User</th>
-                <th>GCash Number</th>
+                <th>Payout Wallet</th>
                 <th>Requested</th>
                 <th>Status</th>
                 <th class="text-right">Amount</th>

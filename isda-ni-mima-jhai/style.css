@@ -2191,6 +2191,116 @@ code {
   gap: 0.4rem;
 }
 
+/* Default Payout Wallet */
+.payout-wallet-card {
+  margin-bottom: 1.25rem;
+}
+
+.payout-wallet-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+@media (min-width: 860px) {
+  .payout-wallet-grid {
+    grid-template-columns: 0.85fr 1.15fr;
+  }
+}
+
+.payout-current-box {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.payout-current-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.payout-current-number {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.payout-empty-note {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.payout-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+@media (min-width: 520px) {
+  .payout-input-row {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .payout-input-row .form-control {
+    flex: 1;
+  }
+
+  .payout-input-row .btn {
+    white-space: nowrap;
+  }
+}
+
+.withdraw-wallet-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.72rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 0.88rem;
+}
+
+.withdraw-wallet-preview.is-missing {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.withdraw-wallet-preview .payout-provider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.payout-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.payout-provider-maya {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.payout-provider-gcash {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 .tx-amt.is-pos {
   color: var(--green);
 }

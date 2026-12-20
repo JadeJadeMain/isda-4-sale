@@ -16,6 +16,7 @@
   const CASHIN_MIN = 300;
   const CASHIN_MAX = 5000;
   const WITHDRAW_MIN = 100;
+  const MAX_PAYOUT_WALLET_CHANGES_PER_DAY = 2;
 
   // Default Demo Login Credentials (client-side prototype only)
   const DEFAULT_CREDENTIALS = {
@@ -171,6 +172,42 @@
     return PRODUCTS.find((p) => p.id === id) || null;
   }
 
+  function getLocalDateKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function createDefaultPayoutWallet() {
+    return {
+      provider: '',
+      number: '',
+      updatedAt: null,
+      changesDate: '',
+      changesCount: 0
+    };
+  }
+
+  function getPayoutWalletMeta(targetState = state) {
+    const pw = {
+      ...createDefaultPayoutWallet(),
+      ...(targetState?.payoutWallet || {})
+    };
+    const isConfigured = Boolean(pw.provider && pw.number);
+    const todayKey = getLocalDateKey();
+    const usedToday = pw.changesDate === todayKey ? Number(pw.changesCount || 0) : 0;
+    const remaining = Math.max(0, MAX_PAYOUT_WALLET_CHANGES_PER_DAY - usedToday);
+    return {
+      ...pw,
+      isConfigured,
+      todayKey,
+      changesUsedToday: usedToday,
+      changesRemaining: remaining,
+      canChange: !isConfigured || remaining > 0
+    };
+  }
+
   // Default Clean State
   function createDefaultState() {
     return {
@@ -180,6 +217,7 @@
       nextOrderNumber: 1001,
       nextWithdrawNumber: 2001,
       nextCashinNumber: 3001,
+      payoutWallet: createDefaultPayoutWallet(),
       activeProducts: [], // [{ lotId, orderId, productId, name, image, unitPrice, dailyEarning, qty, purchasedAt, daysCredited, accumulatedEarnings }]
       orders: [], // [{ orderId, customerName, contactNumber, paymentMethod, items, totalPrice, combinedDaily, createdAt }]
       transactions: [] // [{ id, type: 'cashin'|'purchase'|'earning'|'referral'|'withdrawal'|'refund', refId, title, subtitle, amount, balanceImpact: 'credit'|'debit'|'external', status?, timestamp }]
@@ -275,6 +313,10 @@
     return {
       ...createDefaultState(),
       ...(raw || {}),
+      payoutWallet: {
+        ...createDefaultPayoutWallet(),
+        ...(raw?.payoutWallet || {})
+      },
       cart: Array.isArray(raw?.cart) ? raw.cart : [],
       activeProducts: Array.isArray(raw?.activeProducts) ? raw.activeProducts : [],
       orders: Array.isArray(raw?.orders) ? raw.orders : [],
@@ -557,11 +599,20 @@
     cashinNumber: document.getElementById('cashinNumber'),
     errorCashinAmount: document.getElementById('errorCashinAmount'),
     errorCashinNumber: document.getElementById('errorCashinNumber'),
+    payoutChangesBadge: document.getElementById('payoutChangesBadge'),
+    payoutCurrentDisplay: document.getElementById('payoutCurrentDisplay'),
+    payoutUpdatedHint: document.getElementById('payoutUpdatedHint'),
+    payoutWalletForm: document.getElementById('payoutWalletForm'),
+    payoutWalletNumber: document.getElementById('payoutWalletNumber'),
+    payoutWalletSubmitBtn: document.getElementById('payoutWalletSubmitBtn'),
+    payoutLimitHint: document.getElementById('payoutLimitHint'),
+    errorPayoutWallet: document.getElementById('errorPayoutWallet'),
     withdrawForm: document.getElementById('withdrawForm'),
     withdrawAmount: document.getElementById('withdrawAmount'),
-    withdrawGcash: document.getElementById('withdrawGcash'),
+    withdrawWalletPreview: document.getElementById('withdrawWalletPreview'),
+    withdrawSubmitBtn: document.getElementById('withdrawSubmitBtn'),
     errorWithdrawAmount: document.getElementById('errorWithdrawAmount'),
-    errorWithdrawGcash: document.getElementById('errorWithdrawGcash'),
+    errorWithdrawWallet: document.getElementById('errorWithdrawWallet'),
     txSortToggleBtn: document.getElementById('txSortToggleBtn'),
     txSortLabel: document.getElementById('txSortLabel'),
     txEmptyState: document.getElementById('txEmptyState'),
@@ -1368,6 +1419,70 @@
     els.walletTotalPurchases.textContent = formatPHP(totals.totalPurchases);
     els.txSortLabel.textContent = txSortNewest ? 'Newest' : 'Oldest';
 
+    // Default Payout Wallet UI
+    const pw = getPayoutWalletMeta();
+    const providerChipClass = (p) => (p === 'Maya' ? 'payout-provider-maya' : 'payout-provider-gcash');
+
+    if (!pw.isConfigured) {
+      els.payoutChangesBadge.textContent = 'Initial setup free';
+      els.payoutChangesBadge.className = 'chip chip-teal';
+      els.payoutCurrentDisplay.innerHTML =
+        '<span class="payout-empty-note">Not set yet &mdash; add your GCash or Maya account to enable withdrawals.</span>';
+      els.payoutUpdatedHint.textContent = '';
+      els.payoutWalletSubmitBtn.textContent = 'Save Payout Wallet';
+      els.payoutWalletSubmitBtn.disabled = false;
+      els.payoutWalletNumber.disabled = false;
+      els.payoutLimitHint.textContent =
+        'Initial setup is free. Changes after saving are limited to 2 per day.';
+      els.withdrawWalletPreview.classList.add('is-missing');
+      els.withdrawWalletPreview.innerHTML =
+        '<span>No default payout wallet set. Save GCash or Maya above first.</span>' +
+        '<button type="button" class="btn-link" id="goSetPayoutWalletBtn">Set now</button>';
+      els.withdrawSubmitBtn.textContent = 'Request Withdrawal';
+    } else {
+      const rem = pw.changesRemaining;
+      els.payoutChangesBadge.textContent =
+        rem === 0
+          ? '0/2 changes left today'
+          : `${rem}/${MAX_PAYOUT_WALLET_CHANGES_PER_DAY} change${rem === 1 ? '' : 's'} left today`;
+      els.payoutChangesBadge.className =
+        rem === 0 ? 'chip chip-danger' : rem === 1 ? 'chip chip-amber' : 'chip chip-green';
+      els.payoutCurrentDisplay.innerHTML =
+        `<span class="chip ${providerChipClass(pw.provider)}">${escapeHtml(pw.provider)}</span>` +
+        `<span class="payout-current-number tabular">${escapeHtml(pw.number)}</span>`;
+      els.payoutUpdatedHint.textContent = pw.updatedAt
+        ? `Last updated: ${formatDateTime(pw.updatedAt)}`
+        : '';
+      els.payoutWalletSubmitBtn.textContent = 'Change Payout Wallet';
+      els.payoutWalletSubmitBtn.disabled = !pw.canChange;
+      els.payoutWalletNumber.disabled = !pw.canChange;
+      els.payoutLimitHint.textContent = pw.canChange
+        ? `${rem} of ${MAX_PAYOUT_WALLET_CHANGES_PER_DAY} daily payout wallet change${rem === 1 ? '' : 's'} remaining.`
+        : `Daily change limit reached (${MAX_PAYOUT_WALLET_CHANGES_PER_DAY}/${MAX_PAYOUT_WALLET_CHANGES_PER_DAY}). You can change it again tomorrow.`;
+
+      els.withdrawWalletPreview.classList.remove('is-missing');
+      els.withdrawWalletPreview.innerHTML =
+        `<span class="payout-provider-wrap">` +
+        `<span class="chip ${providerChipClass(pw.provider)}">${escapeHtml(pw.provider)}</span>` +
+        `<strong class="tabular">${escapeHtml(pw.number)}</strong>` +
+        `</span>` +
+        `<button type="button" class="btn-link" id="goSetPayoutWalletBtn">Change</button>`;
+      els.withdrawSubmitBtn.textContent = `Request ${pw.provider} Withdrawal`;
+    }
+
+    // Keep radio button & input synced when idle (not actively focused)
+    if (document.activeElement !== els.payoutWalletNumber) {
+      els.payoutWalletNumber.value = pw.isConfigured ? pw.number : '';
+      const targetRadio = els.payoutWalletForm.querySelector(
+        `input[name="payoutProvider"][value="${pw.isConfigured ? pw.provider : 'GCash'}"]`
+      );
+      if (targetRadio) targetRadio.checked = true;
+    }
+    const providerRadios = els.payoutWalletForm.querySelectorAll('input[name="payoutProvider"]');
+    providerRadios.forEach((r) => {
+      r.disabled = !pw.canChange;
+    });
+
     // Filter pills active state
     els.txFilterBtns.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.txFilter === txFilter);
@@ -1516,7 +1631,7 @@
     const filtered = requests.filter((item) => {
       if (adminFilter !== 'all' && item.status !== adminFilter) return false;
       if (!query) return true;
-      const hay = `${item.tx.refId} ${item.username} ${item.displayName} ${item.tx.gcashNumber || ''} ${item.tx.subtitle || ''}`.toLowerCase();
+      const hay = `${item.tx.refId} ${item.username} ${item.displayName} ${item.tx.payoutProvider || ''} ${item.tx.payoutNumber || item.tx.gcashNumber || ''} ${item.tx.subtitle || ''}`.toLowerCase();
       return hay.includes(query);
     });
 
@@ -1536,7 +1651,9 @@
       els.adminWithdrawTableBody.innerHTML = filtered
         .map((item) => {
           const st = statusMeta[item.status] || statusMeta.pending;
-          const gcashDisplay = item.tx.gcashNumber || item.tx.subtitle || '—';
+          const providerLabel = item.tx.payoutProvider || 'GCash';
+          const numberDisplay = item.tx.payoutNumber || item.tx.gcashNumber || item.tx.subtitle || '—';
+          const pChipClass = providerLabel === 'Maya' ? 'payout-provider-maya' : 'payout-provider-gcash';
           const actionKey = `${escapeHtml(item.username)}|${escapeHtml(item.tx.id)}`;
           const actionHtml =
             item.status === 'pending'
@@ -1555,7 +1672,7 @@
                 <strong>${escapeHtml(item.displayName)}</strong>
                 <span class="tx-sub">@${escapeHtml(item.username)}</span>
               </td>
-              <td class="tabular">${escapeHtml(gcashDisplay)}</td>
+              <td class="tabular"><span class="payout-cell"><span class="chip ${pChipClass}">${escapeHtml(providerLabel)}</span>${escapeHtml(numberDisplay)}</span></td>
               <td class="tx-date">${escapeHtml(formatDateTime(item.tx.timestamp))}</td>
               <td><span class="chip ${st.chip}">${escapeHtml(st.label)}</span></td>
               <td class="text-right"><span class="tx-amt tabular">${formatPHP(item.tx.amount)}</span></td>
@@ -1977,22 +2094,102 @@
     );
   }
 
-  /* ==================== WITHDRAW TO GCASH ==================== */
+  /* ==================== DEFAULT PAYOUT WALLET ==================== */
+  function clearPayoutWalletErrors() {
+    els.errorPayoutWallet.textContent = '';
+    els.payoutWalletNumber.classList.remove('is-invalid');
+  }
+
+  function handlePayoutWalletSubmit(event) {
+    event.preventDefault();
+    clearPayoutWalletErrors();
+
+    const pw = getPayoutWalletMeta();
+    if (!pw.canChange) {
+      els.errorPayoutWallet.textContent =
+        `Daily limit reached (${MAX_PAYOUT_WALLET_CHANGES_PER_DAY}/${MAX_PAYOUT_WALLET_CHANGES_PER_DAY}). Try again tomorrow.`;
+      showToast(
+        'Daily Change Limit Reached',
+        'You can only change your payout wallet 2 times per day.',
+        'warning'
+      );
+      return;
+    }
+
+    const providerRadio = els.payoutWalletForm.querySelector('input[name="payoutProvider"]:checked');
+    const provider = providerRadio ? providerRadio.value : 'GCash';
+    const rawNumber = els.payoutWalletNumber.value.trim();
+
+    if (!isValidPhMobile(rawNumber)) {
+      els.errorPayoutWallet.textContent =
+        `Enter a valid ${provider} mobile number (e.g., 0917 123 4567).`;
+      els.payoutWalletNumber.classList.add('is-invalid');
+      showToast('Invalid Number', `Enter a valid PH mobile number for ${provider}.`, 'error');
+      return;
+    }
+
+    const displayNum = formatDisplayMobile(rawNumber);
+    const sameProvider = pw.isConfigured && pw.provider === provider;
+    const sameNumber =
+      pw.isConfigured && normalizePhMobile(pw.number) === normalizePhMobile(displayNum);
+
+    if (sameProvider && sameNumber) {
+      showToast(
+        'No Changes Made',
+        `Your default payout wallet is already ${provider} (${displayNum}).`,
+        'info'
+      );
+      return;
+    }
+
+    const isInitial = !pw.isConfigured;
+    const nextCount = isInitial ? 0 : pw.changesUsedToday + 1;
+    const nowIso = new Date().toISOString();
+
+    state.payoutWallet = {
+      provider,
+      number: displayNum,
+      updatedAt: nowIso,
+      changesDate: pw.todayKey,
+      changesCount: nextCount
+    };
+
+    saveState();
+    els.payoutWalletNumber.blur();
+    renderAll();
+
+    const remaining = Math.max(0, MAX_PAYOUT_WALLET_CHANGES_PER_DAY - nextCount);
+    showToast(
+      isInitial ? 'Default Payout Wallet Saved' : 'Payout Wallet Updated',
+      isInitial
+        ? `${provider} (${displayNum}) will be used for withdrawals. (${MAX_PAYOUT_WALLET_CHANGES_PER_DAY} changes left today)`
+        : `Updated to ${provider} (${displayNum}). ${remaining} of ${MAX_PAYOUT_WALLET_CHANGES_PER_DAY} change${remaining === 1 ? '' : 's'} left today.`,
+      'success',
+      4200
+    );
+  }
+
+  /* ==================== WITHDRAW TO DEFAULT PAYOUT WALLET ==================== */
   function clearWithdrawErrors() {
     els.errorWithdrawAmount.textContent = '';
-    els.errorWithdrawGcash.textContent = '';
+    els.errorWithdrawWallet.textContent = '';
     els.withdrawAmount.classList.remove('is-invalid');
-    els.withdrawGcash.classList.remove('is-invalid');
   }
 
   function handleWithdrawSubmit(event) {
     event.preventDefault();
     clearWithdrawErrors();
 
+    const pw = getPayoutWalletMeta();
     const amountVal = parseFloat(els.withdrawAmount.value);
-    const gcashRaw = els.withdrawGcash.value.trim();
 
     let hasError = false;
+
+    if (!pw.isConfigured) {
+      els.errorWithdrawWallet.textContent =
+        'Please set your default GCash or Maya payout wallet above before withdrawing.';
+      hasError = true;
+    }
 
     if (isNaN(amountVal) || roundMoney(amountVal) < WITHDRAW_MIN) {
       els.errorWithdrawAmount.textContent = `Minimum withdrawal is ${formatPHP(WITHDRAW_MIN)}.`;
@@ -2004,21 +2201,21 @@
       hasError = true;
     }
 
-    if (!isValidPhMobile(gcashRaw)) {
-      els.errorWithdrawGcash.textContent =
-        'Enter a valid GCash mobile number (e.g., 0917 123 4567).';
-      els.withdrawGcash.classList.add('is-invalid');
-      hasError = true;
-    }
-
     if (hasError) {
-      showToast('Withdrawal Validation Failed', 'Please check your amount (min ₱100) and GCash number.', 'error');
+      showToast(
+        'Withdrawal Validation Failed',
+        !pw.isConfigured
+          ? 'Set your default GCash or Maya payout wallet first.'
+          : 'Please check your withdrawal amount (min ₱100).',
+        'error'
+      );
       return;
     }
 
     const amount = roundMoney(amountVal);
     const refId = `WDR-${state.nextWithdrawNumber++}`;
-    const displayGcash = formatDisplayMobile(gcashRaw);
+    const provider = pw.provider;
+    const displayNum = pw.number;
     const nowIso = new Date().toISOString();
 
     state.walletBalance = roundMoney(state.walletBalance - amount);
@@ -2026,9 +2223,11 @@
       id: `TX-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type: 'withdrawal',
       refId,
-      title: 'GCash Withdrawal',
-      subtitle: `To ${displayGcash} • Pending Admin Approval`,
-      gcashNumber: displayGcash,
+      title: `${provider} Withdrawal`,
+      subtitle: `To ${provider} ${displayNum} • Pending Admin Approval`,
+      payoutProvider: provider,
+      payoutNumber: displayNum,
+      gcashNumber: displayNum,
       status: 'pending',
       amount,
       balanceImpact: 'debit',
@@ -2041,7 +2240,7 @@
 
     showToast(
       'Withdrawal Submitted',
-      `${formatPHP(amount)} to ${displayGcash} (${refId}) is now pending Admin approval.`,
+      `${formatPHP(amount)} to ${provider} ${displayNum} (${refId}) is pending Admin approval.`,
       'info',
       4500
     );
@@ -2067,7 +2266,8 @@
 
     const adminUser = getCurrentUser();
     const nowIso = new Date().toISOString();
-    const gcashLabel = tx.gcashNumber || 'GCash';
+    const providerLabel = tx.payoutProvider || 'GCash';
+    const walletLabel = `${providerLabel} ${tx.payoutNumber || tx.gcashNumber || ''}`.trim();
 
     if (action === 'approve') {
       const payoutRef = `PAY-${tx.refId}`;
@@ -2076,10 +2276,10 @@
       tx.payoutRef = payoutRef;
       tx.reviewedAt = nowIso;
       tx.reviewedBy = adminUser ? adminUser.username : 'admin';
-      tx.subtitle = `To ${gcashLabel} • Payout Granted (${payoutRef})`;
+      tx.subtitle = `To ${walletLabel} • Payout Granted (${payoutRef})`;
       showToast(
         'Withdrawal Approved & Granted',
-        `${formatPHP(tx.amount)} payout granted to ${gcashLabel} for @${targetUser.username} (${payoutRef}).`,
+        `${formatPHP(tx.amount)} payout granted to ${walletLabel} for @${targetUser.username} (${payoutRef}).`,
         'success',
         4500
       );
@@ -2087,7 +2287,7 @@
       tx.status = 'rejected';
       tx.reviewedAt = nowIso;
       tx.reviewedBy = adminUser ? adminUser.username : 'admin';
-      tx.subtitle = `To ${gcashLabel} • Rejected & Refunded`;
+      tx.subtitle = `To ${walletLabel} • Rejected & Refunded`;
 
       // Refund held amount back to the user's wallet
       targetUser.state.walletBalance = roundMoney(
@@ -2149,9 +2349,11 @@
     txSortNewest = true;
     clearCheckoutErrors();
     clearCashinErrors();
+    clearPayoutWalletErrors();
     clearWithdrawErrors();
     els.checkoutForm.reset();
     els.cashinForm.reset();
+    els.payoutWalletForm.reset();
     els.withdrawForm.reset();
     saveState();
     closeModal(els.resetModal);
@@ -2309,9 +2511,19 @@
       }
     });
 
-    // Withdraw form submit & quick chips
+    // Default Payout Wallet form submit
+    els.payoutWalletForm.addEventListener('submit', handlePayoutWalletSubmit);
+
+    // Withdraw form submit, quick chips & shortcut to set/change wallet
     els.withdrawForm.addEventListener('submit', handleWithdrawSubmit);
     els.withdrawForm.addEventListener('click', (e) => {
+      if (e.target.closest('#goSetPayoutWalletBtn')) {
+        els.payoutWalletForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!els.payoutWalletNumber.disabled) {
+          setTimeout(() => els.payoutWalletNumber.focus({ preventScroll: true }), 180);
+        }
+        return;
+      }
       const chip = e.target.closest('[data-quick-amount]');
       if (!chip) return;
       const val = chip.dataset.quickAmount;
